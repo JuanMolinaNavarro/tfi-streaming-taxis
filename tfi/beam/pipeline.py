@@ -10,15 +10,19 @@ Prueba local, sin gastar:
 En Dataflow se lanza con tfi/despliegue/encender.sh
 """
 import argparse
+import hashlib
 import json
 import logging
 import math
+import zlib
 from datetime import datetime, timezone
 
 import apache_beam as beam
+from apache_beam.coders import BytesCoder
 from apache_beam.metrics import Metrics
 from apache_beam.options.pipeline_options import PipelineOptions, StandardOptions
 from apache_beam.transforms import trigger, window
+from apache_beam.transforms.userstate import BagStateSpec
 
 ESTADOS = ('pickup', 'enroute', 'dropoff')
 TEXTOS = ('ride_id', 'timestamp', 'ride_status')
@@ -29,9 +33,13 @@ DECIMALES = ('latitude', 'longitude', 'meter_reading', 'meter_increment')
 LAT_MIN, LAT_MAX = 40.4, 41.1
 LON_MIN, LON_MAX = -74.3, -73.6
 
-# Los duplicados se buscan dentro de ventanas de 1 minuto. Cada ventana se
-# recuerda 10 minutos mas, para reconocer los repetidos que llegan tarde.
-VENTANA_DEDUP = 60
+# Los eventos se reparten en pocos grupos para deduplicarlos. Dataflow abre un
+# lote de trabajo por clave: con una clave por evento, abrir lotes cuesta mas
+# que procesar los datos y el pipeline se atrasa.
+GRUPOS_DEDUP = 8
+# Un duplicado tiene la misma hora de evento, asi que cae en la misma ventana.
+# Cada ventana se recuerda 10 minutos mas, para los repetidos que llegan tarde.
+VENTANA_DEDUP = 10
 MEMORIA_DEDUP = 600
 
 
@@ -130,48 +138,53 @@ def clave(e):
     return '%s|%s|%s' % (e['ride_id'], e['point_idx'], e['ride_status'])
 
 
+def con_grupo(e):
+    """Los repetidos de un evento van siempre al mismo grupo."""
+    return zlib.crc32(clave(e).encode('utf-8')) % GRUPOS_DEDUP, e
+
+
 class PrimeraAparicion(beam.DoFn):
-    """Deja pasar el primer evento de cada clave y cuenta los repetidos."""
+    """Deja pasar la primera aparicion de cada evento y descarta las demas.
+
+    Por cada grupo y ventana guarda una huella de 8 bytes de los eventos vistos.
+    La lee una sola vez por lote, no una vez por evento. Beam la borra sola
+    cuando vence la ventana.
+    """
+    VISTOS = BagStateSpec('vistos', BytesCoder())
 
     def __init__(self):
         self.duplicados = Metrics.counter('taxi', 'duplicados')
 
-    def process(self, par, pane=beam.DoFn.PaneInfoParam):
-        eventos = list(par[1])
-        if pane.is_first:
-            e = eventos[0]
-            # Se vuelve a poner la hora del evento: agrupar puede cambiarla si llego tarde
-            hora = datetime.fromisoformat(e['evento_ts']).timestamp()
-            yield window.TimestampedValue(e, hora)
-            repetidos = len(eventos) - 1
-        else:
-            repetidos = len(eventos)
-        if repetidos:
-            self.duplicados.inc(repetidos)
+    def start_bundle(self):
+        self.lote = {}
+
+    def process(self, par,
+                ventana=beam.DoFn.WindowParam,
+                vistos=beam.DoFn.StateParam(VISTOS)):
+        grupo, e = par
+        if (grupo, ventana) not in self.lote:
+            self.lote[grupo, ventana] = set(vistos.read())
+        conocidas = self.lote[grupo, ventana]
+
+        huella = hashlib.blake2b(clave(e).encode('utf-8'), digest_size=8).digest()
+        if huella in conocidas:
+            self.duplicados.inc()
+            return
+        conocidas.add(huella)
+        vistos.add(huella)
+        yield e
 
 
 class Deduplicar(beam.PTransform):
-    """Elimina eventos repetidos agrupando por clave.
-
-    El grupo se emite apenas llega el primer evento, sin esperar a que cierre
-    la ventana, asi que no agrega demora. Si despues llega un repetido, el grupo
-    se emite de nuevo y PrimeraAparicion lo descarta.
-
-    La memoria de claves la maneja GroupByKey. Guardarla en un DoFn con estado
-    propio obliga a una consulta remota por evento y no alcanza para este volumen.
-    """
+    """Elimina eventos repetidos, sin agregar demora."""
 
     def expand(self, eventos):
         return (
             eventos
-            | 'Clave' >> beam.Map(lambda e: (clave(e), e))
+            | 'Grupo' >> beam.Map(con_grupo)
             | 'Ventana' >> beam.WindowInto(
                 window.FixedWindows(VENTANA_DEDUP),
-                trigger=trigger.Repeatedly(trigger.AfterCount(1)),
-                accumulation_mode=trigger.AccumulationMode.DISCARDING,
-                timestamp_combiner=window.TimestampCombiner.OUTPUT_AT_EARLIEST,
                 allowed_lateness=MEMORIA_DEDUP)
-            | 'Agrupar' >> beam.GroupByKey()
             | 'PrimeraAparicion' >> beam.ParDo(PrimeraAparicion())
             | 'SinVentana' >> beam.WindowInto(
                 window.GlobalWindows(),
