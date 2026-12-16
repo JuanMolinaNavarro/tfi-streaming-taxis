@@ -31,7 +31,8 @@ dar_rol() {
     --role="roles/$2" --condition=None --quiet >/dev/null
   echo "   $1: $2"
 }
-for R in dataflow.worker pubsub.subscriber pubsub.viewer bigquery.dataEditor \
+# pubsub.editor: Dataflow crea su propia suscripcion para seguir la hora de los eventos
+for R in dataflow.worker pubsub.editor bigquery.dataEditor \
          bigquery.jobUser storage.objectAdmin artifactregistry.reader; do
   dar_rol sa-dataflow "$R"
 done

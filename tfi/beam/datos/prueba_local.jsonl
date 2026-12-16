@@ -1,0 +1,14 @@
+{"ride_id":"viaje-A","point_idx":0,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":0,"meter_increment":0,"ride_status":"pickup","passenger_count":1}
+{"ride_id":"viaje-A","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"enroute","passenger_count":1}
+{"ride_id":"viaje-A","point_idx":2,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"enroute","passenger_count":1}
+{"ride_id":"viaje-A","point_idx":3,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":12.5,"meter_increment":0.015,"ride_status":"dropoff","passenger_count":1}
+{"ride_id":"viaje-B","point_idx":0,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":0,"meter_increment":0,"ride_status":"pickup","passenger_count":2}
+{"ride_id":"viaje-B","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"enroute","passenger_count":2}
+{"ride_id":"viaje-A","point_idx":0,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":0,"meter_increment":0,"ride_status":"pickup","passenger_count":1}
+{"ride_id":"viaje-B","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"enroute","passenger_count":2}
+{"ride_id":"roto-1","point_idx":1,"latitude":40.7
+{"ride_id":"roto-2","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_increment":0.015,"ride_status":"pickup","passenger_count":1}
+{"ride_id":"roto-3","point_idx":"uno","latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"pickup","passenger_count":1}
+{"ride_id":"roto-4","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"volando","passenger_count":1}
+{"ride_id":"roto-5","point_idx":1,"latitude":-34.6,"longitude":-58.4,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":6.48,"meter_increment":0.015,"ride_status":"pickup","passenger_count":1}
+{"ride_id":"roto-6","point_idx":1,"latitude":40.76,"longitude":-73.99,"timestamp":"2026-12-15T17:57:53.46493-05:00","meter_reading":-5,"meter_increment":0.015,"ride_status":"dropoff","passenger_count":1}
