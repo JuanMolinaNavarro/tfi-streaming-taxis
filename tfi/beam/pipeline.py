@@ -13,16 +13,12 @@ import argparse
 import json
 import logging
 import math
-import time
 from datetime import datetime, timezone
 
 import apache_beam as beam
-from apache_beam.coders import BooleanCoder
 from apache_beam.metrics import Metrics
 from apache_beam.options.pipeline_options import PipelineOptions, StandardOptions
-from apache_beam.transforms.timeutil import TimeDomain
-from apache_beam.transforms.userstate import (
-    ReadModifyWriteStateSpec, TimerSpec, on_timer)
+from apache_beam.transforms import trigger, window
 
 ESTADOS = ('pickup', 'enroute', 'dropoff')
 TEXTOS = ('ride_id', 'timestamp', 'ride_status')
@@ -33,8 +29,10 @@ DECIMALES = ('latitude', 'longitude', 'meter_reading', 'meter_increment')
 LAT_MIN, LAT_MAX = 40.4, 41.1
 LON_MIN, LON_MAX = -74.3, -73.6
 
-# Cuanto tiempo se recuerda un evento para reconocer sus duplicados
-SEGUNDOS_DEDUP = 600
+# Los duplicados se buscan dentro de ventanas de 1 minuto. Cada ventana se
+# recuerda 10 minutos mas, para reconocer los repetidos que llegan tarde.
+VENTANA_DEDUP = 60
+MEMORIA_DEDUP = 600
 
 
 class Rechazo(Exception):
@@ -132,31 +130,53 @@ def clave(e):
     return '%s|%s|%s' % (e['ride_id'], e['point_idx'], e['ride_status'])
 
 
-class Deduplicar(beam.DoFn):
-    """Deja pasar la primera aparicion de cada clave y descarta las siguientes.
-
-    Beam guarda una marca por clave. Un temporizador la borra a los
-    SEGUNDOS_DEDUP, para que la memoria no crezca sin limite.
-    """
-    VISTO = ReadModifyWriteStateSpec('visto', BooleanCoder())
-    OLVIDAR = TimerSpec('olvidar', TimeDomain.REAL_TIME)
+class PrimeraAparicion(beam.DoFn):
+    """Deja pasar el primer evento de cada clave y cuenta los repetidos."""
 
     def __init__(self):
         self.duplicados = Metrics.counter('taxi', 'duplicados')
 
-    def process(self, par,
-                visto=beam.DoFn.StateParam(VISTO),
-                olvidar=beam.DoFn.TimerParam(OLVIDAR)):
-        if visto.read():
-            self.duplicados.inc()
-            return
-        visto.write(True)
-        olvidar.set(time.time() + SEGUNDOS_DEDUP)
-        yield par[1]
+    def process(self, par, pane=beam.DoFn.PaneInfoParam):
+        eventos = list(par[1])
+        if pane.is_first:
+            e = eventos[0]
+            # Se vuelve a poner la hora del evento: agrupar puede cambiarla si llego tarde
+            hora = datetime.fromisoformat(e['evento_ts']).timestamp()
+            yield window.TimestampedValue(e, hora)
+            repetidos = len(eventos) - 1
+        else:
+            repetidos = len(eventos)
+        if repetidos:
+            self.duplicados.inc(repetidos)
 
-    @on_timer(OLVIDAR)
-    def al_vencer(self, visto=beam.DoFn.StateParam(VISTO)):
-        visto.clear()
+
+class Deduplicar(beam.PTransform):
+    """Elimina eventos repetidos agrupando por clave.
+
+    El grupo se emite apenas llega el primer evento, sin esperar a que cierre
+    la ventana, asi que no agrega demora. Si despues llega un repetido, el grupo
+    se emite de nuevo y PrimeraAparicion lo descarta.
+
+    La memoria de claves la maneja GroupByKey. Guardarla en un DoFn con estado
+    propio obliga a una consulta remota por evento y no alcanza para este volumen.
+    """
+
+    def expand(self, eventos):
+        return (
+            eventos
+            | 'Clave' >> beam.Map(lambda e: (clave(e), e))
+            | 'Ventana' >> beam.WindowInto(
+                window.FixedWindows(VENTANA_DEDUP),
+                trigger=trigger.Repeatedly(trigger.AfterCount(1)),
+                accumulation_mode=trigger.AccumulationMode.DISCARDING,
+                timestamp_combiner=window.TimestampCombiner.OUTPUT_AT_EARLIEST,
+                allowed_lateness=MEMORIA_DEDUP)
+            | 'Agrupar' >> beam.GroupByKey()
+            | 'PrimeraAparicion' >> beam.ParDo(PrimeraAparicion())
+            | 'SinVentana' >> beam.WindowInto(
+                window.GlobalWindows(),
+                trigger=trigger.Repeatedly(trigger.AfterCount(1)),
+                accumulation_mode=trigger.AccumulationMode.DISCARDING))
 
 
 class FilaPlata(beam.DoFn):
@@ -178,10 +198,7 @@ def transformar(mensajes):
     """
     r = mensajes | 'Validar' >> beam.ParDo(Validar()).with_outputs(
         'errores', main='validos')
-    eventos = (
-        r.validos
-        | 'ClaveEvento' >> beam.Map(lambda e: (clave(e), e))
-        | 'Deduplicar' >> beam.ParDo(Deduplicar()))
+    eventos = r.validos | 'Deduplicar' >> Deduplicar()
     plata = (
         eventos
         | 'SoloInicioYFin' >> beam.Filter(lambda e: e['ride_status'] != 'enroute')

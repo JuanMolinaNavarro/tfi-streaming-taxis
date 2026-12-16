@@ -3,10 +3,14 @@ import json
 import unittest
 
 import apache_beam as beam
+from apache_beam.options.pipeline_options import PipelineOptions
 from apache_beam.testing.test_pipeline import TestPipeline
+from apache_beam.testing.test_stream import TestStream
 from apache_beam.testing.util import assert_that, equal_to
 
-from pipeline import Rechazo, transformar, validar_mensaje
+from apache_beam.transforms.window import TimestampedValue
+
+from pipeline import Deduplicar, Rechazo, transformar, validar_mensaje
 
 BUENO = {
     'ride_id': 'v1', 'point_idx': 0, 'latitude': 40.76176,
@@ -66,6 +70,26 @@ class PipelineCompleto(unittest.TestCase):
                         equal_to(['pickup', 'dropoff']), label='plata')
             assert_that(errores | 'R' >> beam.Map(lambda e: e['motivo']),
                         equal_to(['json_invalido']), label='errores')
+
+    def test_duplicados_en_streaming(self):
+        def e(punto):
+            return {'ride_id': 'v1', 'point_idx': punto, 'ride_status': 'enroute',
+                    'evento_ts': '1970-01-01T00:00:%02d+00:00' % (punto * 10)}
+        flujo = (
+            TestStream()
+            .advance_watermark_to(0)
+            .add_elements([TimestampedValue(e(1), 10)])
+            .add_elements([TimestampedValue(e(1), 10), TimestampedValue(e(2), 20)])
+            .advance_watermark_to(300)  # la ventana de e(1) ya cerro
+            .add_elements([TimestampedValue(e(1), 10)])   # repetido tardio
+            .add_elements([TimestampedValue(e(3), 30)])   # nuevo, pero tardio
+            .advance_watermark_to_infinity())
+        with TestPipeline(options=PipelineOptions(streaming=True)) as p:
+            salida = (p | flujo | Deduplicar()
+                      | beam.Map(lambda x, ts=beam.DoFn.TimestampParam:
+                                 (x['point_idx'], int(ts))))
+            # Cada punto sale una vez y conserva la hora de su evento
+            assert_that(salida, equal_to([(1, 10), (2, 20), (3, 30)]))
 
 
 if __name__ == '__main__':
