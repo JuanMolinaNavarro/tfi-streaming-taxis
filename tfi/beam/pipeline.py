@@ -52,8 +52,9 @@ VENTANA_MINUTO = 60
 RETRASO_PERMITIDO = 60
 ADELANTO_CADA = 15  # segundos entre resultados parciales, para cumplir R1
 
-# Un viaje se da por incompleto si pasa una hora sin que llegue su otro extremo
-PAUSA_SESION = 3600
+# Un viaje se da por incompleto si pasan dos horas sin que llegue su otro extremo.
+# Con una hora se partian en dos los viajes largos: 167 de 24.142
+PAUSA_SESION = 7200
 
 DISPAROS = {PaneInfoTiming.EARLY: 'adelanto', PaneInfoTiming.LATE: 'tardio'}
 

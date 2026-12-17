@@ -150,6 +150,19 @@ class CapaOro(unittest.TestCase):
                 ('abierto', 'sin_fin', None, None),
                 ('empezado', 'sin_inicio', None, 12.5)]))
 
+    def test_viaje_de_mas_de_una_hora_no_se_parte(self):
+        flujo = (
+            TestStream()
+            .advance_watermark_to(0)
+            .add_elements([evento('largo', 10, 'pickup')])
+            .advance_watermark_to(5000)
+            .add_elements([evento('largo', 6010, 'dropoff')])
+            .advance_watermark_to_infinity())
+        with TestPipeline(options=PipelineOptions(streaming=True)) as p:
+            salida = p | flujo | ResumenViajes() | beam.Map(
+                lambda f: (f['ride_id'], f['estado'], f['duracion_s']))
+            assert_that(salida, equal_to([('largo', 'completo', 6000.0)]))
+
 
 if __name__ == '__main__':
     unittest.main()

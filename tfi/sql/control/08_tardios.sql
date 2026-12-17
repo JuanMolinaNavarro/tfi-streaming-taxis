@@ -1,6 +1,7 @@
 -- Que paso con cada evento de probar_tardios.sh.
---   prueba-dentro: filas_en_plata 1, y un disparo 'tardio' que suma mensajes a su minuto.
---   prueba-fuera: filas_en_plata 1, sin ningun disparo posterior. Oro no cambio.
+--   prueba-dentro: filas_en_plata 1, y mensajes_corregido mayor que mensajes_definitivo.
+--   prueba-fuera: filas_en_plata 1, y los dos totales iguales. Oro no cambio.
+-- Cada ventana emite siempre una fila 'tardio' al cerrarse, aunque no haya cambios.
 WITH pruebas AS (
   SELECT
     ride_id,
