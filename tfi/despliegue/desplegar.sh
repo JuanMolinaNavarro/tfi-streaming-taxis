@@ -46,4 +46,18 @@ gcloud iam service-accounts add-iam-policy-binding \
   --member="serviceAccount:sa-orquestador@$PROYECTO.iam.gserviceaccount.com" \
   --role="roles/iam.serviceAccountUser" --quiet >/dev/null
 
+echo "5. Bronce: permiso para que Pub/Sub escriba en el bucket, y tabla para leerlo"
+NUMERO=$(gcloud projects describe "$PROYECTO" --format="value(projectNumber)")
+for R in objectCreator legacyBucketReader; do
+  gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" \
+    --member="serviceAccount:service-$NUMERO@gcp-sa-pubsub.iam.gserviceaccount.com" \
+    --role="roles/storage.$R" >/dev/null
+  echo "   Pub/Sub: $R"
+done
+# Cada linea es un mensaje. El delimitador es un caracter que nunca aparece en el JSON
+bq query --use_legacy_sql=false --quiet "
+CREATE OR REPLACE EXTERNAL TABLE taxi_bronce.crudo (linea STRING)
+OPTIONS (format = 'CSV', field_delimiter = '\\x01', quote = '',
+         uris = ['gs://$BUCKET/bronce/*'])"
+
 echo "Listo."

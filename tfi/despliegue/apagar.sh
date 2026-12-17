@@ -34,7 +34,7 @@ while true; do
 done
 
 echo "2. Borrar las suscripciones"
-for S in sub-taxi sub-pruebas; do
+for S in sub-taxi sub-pruebas sub-bronce; do
   if gcloud pubsub subscriptions describe "$S" >/dev/null 2>&1; then
     gcloud pubsub subscriptions delete "$S" --quiet
   fi

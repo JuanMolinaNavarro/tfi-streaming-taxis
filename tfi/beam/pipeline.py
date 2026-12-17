@@ -1,7 +1,10 @@
-"""Pipeline de viajes de taxi. Valida, deduplica y escribe plata y errores.
+"""Pipeline de viajes de taxi. Valida, deduplica y escribe plata, oro y errores.
 
-    Pub/Sub -> Validar -> Deduplicar -> solo pickup y dropoff -> taxi_plata.eventos_viaje
-                  |
+    Pub/Sub -> Validar -> Deduplicar -+-> ventanas de 1 minuto -> taxi_oro.metricas_minuto
+                  |                   |
+                  |                   +-> solo pickup y dropoff -> taxi_plata.eventos_viaje
+                  |                                  |
+                  |                                  +-> sesion por viaje -> taxi_oro.viajes
                   +-> rechazados, con su motivo -> taxi_bronce.errores
 
 Prueba local, sin gastar:
@@ -16,13 +19,15 @@ import logging
 import math
 import zlib
 from datetime import datetime, timezone
+from typing import Tuple
 
 import apache_beam as beam
-from apache_beam.coders import BytesCoder
+from apache_beam.coders import BytesCoder, VarIntCoder
 from apache_beam.metrics import Metrics
 from apache_beam.options.pipeline_options import PipelineOptions, StandardOptions
 from apache_beam.transforms import trigger, window
-from apache_beam.transforms.userstate import BagStateSpec
+from apache_beam.transforms.userstate import BagStateSpec, ReadModifyWriteStateSpec
+from apache_beam.utils.windowed_value import PaneInfoTiming, WindowedValue
 
 ESTADOS = ('pickup', 'enroute', 'dropoff')
 TEXTOS = ('ride_id', 'timestamp', 'ride_status')
@@ -41,6 +46,16 @@ GRUPOS_DEDUP = 8
 # Cada ventana se recuerda 10 minutos mas, para los repetidos que llegan tarde.
 VENTANA_DEDUP = 10
 MEMORIA_DEDUP = 600
+
+# Metricas por minuto. La ventana sigue abierta un minuto mas para los tardios (R4).
+VENTANA_MINUTO = 60
+RETRASO_PERMITIDO = 60
+ADELANTO_CADA = 15  # segundos entre resultados parciales, para cumplir R1
+
+# Un viaje se da por incompleto si pasa una hora sin que llegue su otro extremo
+PAUSA_SESION = 3600
+
+DISPAROS = {PaneInfoTiming.EARLY: 'adelanto', PaneInfoTiming.LATE: 'tardio'}
 
 
 class Rechazo(Exception):
@@ -110,6 +125,10 @@ def ahora():
     return datetime.now(timezone.utc).isoformat()
 
 
+def a_segundos(iso):
+    return datetime.fromisoformat(iso).timestamp()
+
+
 class Validar(beam.DoFn):
     """Separa los mensajes en dos salidas: los validos y 'errores'."""
 
@@ -130,7 +149,8 @@ class Validar(beam.DoFn):
             })
             return
         self.validos.inc()
-        yield evento
+        # Asigna la hora del evento. En Pub/Sub ya viene; en un archivo, no
+        yield window.TimestampedValue(evento, a_segundos(evento['evento_ts']))
 
 
 def clave(e):
@@ -175,21 +195,26 @@ class PrimeraAparicion(beam.DoFn):
         yield e
 
 
+def sin_ventana():
+    """Vuelve a la ventana global, para escribir cada fila apenas sale."""
+    return beam.WindowInto(
+        window.GlobalWindows(),
+        trigger=trigger.Repeatedly(trigger.AfterCount(1)),
+        accumulation_mode=trigger.AccumulationMode.DISCARDING)
+
+
 class Deduplicar(beam.PTransform):
     """Elimina eventos repetidos, sin agregar demora."""
 
     def expand(self, eventos):
         return (
             eventos
-            | 'Grupo' >> beam.Map(con_grupo)
+            | 'Grupo' >> beam.Map(con_grupo).with_output_types(Tuple[int, dict])
             | 'Ventana' >> beam.WindowInto(
                 window.FixedWindows(VENTANA_DEDUP),
                 allowed_lateness=MEMORIA_DEDUP)
             | 'PrimeraAparicion' >> beam.ParDo(PrimeraAparicion())
-            | 'SinVentana' >> beam.WindowInto(
-                window.GlobalWindows(),
-                trigger=trigger.Repeatedly(trigger.AfterCount(1)),
-                accumulation_mode=trigger.AccumulationMode.DISCARDING))
+            | 'SinVentana' >> sin_ventana())
 
 
 class FilaPlata(beam.DoFn):
@@ -203,20 +228,148 @@ class FilaPlata(beam.DoFn):
         yield dict(e, ingreso_ts=ahora())
 
 
+class ResumirLote(beam.DoFn):
+    """Suma los eventos de cada lote antes de mandarlos a la ventana.
+
+    Asi viaja un resumen por lote y no un elemento por evento.
+    """
+
+    def start_bundle(self):
+        self.lote = {}
+
+    def process(self, e, ventana=beam.DoFn.WindowParam):
+        r = self.lote.setdefault(
+            ventana, {'viajes': {}, 'ingresos': 0.0, 'mensajes': 0, 'ultimo': ''})
+        r['viajes'][e['ride_id']] = e['passenger_count']
+        r['ingresos'] += e['meter_increment']
+        r['mensajes'] += 1
+        r['ultimo'] = max(r['ultimo'], e['evento_ts'])
+
+    def finish_bundle(self):
+        for ventana, r in self.lote.items():
+            yield WindowedValue(('total', r), ventana.max_timestamp(), [ventana])
+
+
+class FilaMinuto(beam.DoFn):
+    """Une los resumenes de una ventana. Sale una fila por cada disparo."""
+    CONTADOS = ReadModifyWriteStateSpec('contados', VarIntCoder())
+
+    def __init__(self):
+        self.tardios = Metrics.counter('taxi', 'tardios')
+
+    def process(self, par,
+                ventana=beam.DoFn.WindowParam,
+                panel=beam.DoFn.PaneInfoParam,
+                contados=beam.DoFn.StateParam(CONTADOS)):
+        viajes, ingresos, mensajes, ultimo = {}, 0.0, 0, ''
+        for r in par[1]:
+            viajes.update(r['viajes'])
+            ingresos += r['ingresos']
+            mensajes += r['mensajes']
+            ultimo = max(ultimo, r['ultimo'])
+
+        # Cada disparo trae el total de la ventana: los tardios son la diferencia
+        if panel.timing == PaneInfoTiming.LATE:
+            self.tardios.inc(mensajes - (contados.read() or 0))
+        contados.write(mensajes)
+
+        yield {
+            'ventana_inicio': ventana.start.to_utc_datetime(has_tz=True).isoformat(),
+            'disparo': DISPAROS.get(panel.timing, 'a_tiempo'),
+            'numero': panel.index,
+            'viajes_en_curso': len(viajes),
+            'pasajeros': sum(viajes.values()),
+            'ingresos': round(ingresos, 2),
+            'mensajes': mensajes,
+            'ultimo_evento_ts': ultimo,
+            'procesado_ts': ahora(),
+        }
+
+
+class MetricasMinuto(beam.PTransform):
+    """Viajes en curso, pasajeros e ingresos en ventanas fijas de un minuto."""
+
+    def expand(self, eventos):
+        return (
+            eventos
+            | 'PorMinuto' >> beam.WindowInto(
+                window.FixedWindows(VENTANA_MINUTO),
+                # Adelantos cada 15 s, el definitivo cuando la marca de agua pasa
+                # el fin de la ventana, y una correccion por cada tardio
+                trigger=trigger.AfterWatermark(
+                    early=trigger.AfterProcessingTime(ADELANTO_CADA),
+                    late=trigger.AfterCount(1)),
+                accumulation_mode=trigger.AccumulationMode.ACCUMULATING,
+                allowed_lateness=RETRASO_PERMITIDO)
+            | 'ResumirLote' >> beam.ParDo(ResumirLote()).with_output_types(
+                Tuple[str, dict])
+            | 'JuntarMinuto' >> beam.GroupByKey()
+            | 'FilaMinuto' >> beam.ParDo(FilaMinuto())
+            | 'SinVentana' >> sin_ventana())
+
+
+class FilaViaje(beam.DoFn):
+    """Arma el resumen de un viaje con su inicio y su fin."""
+
+    def process(self, par, panel=beam.DoFn.PaneInfoParam):
+        # El viaje completo ya salio por adelantado: el cierre lo repetiria
+        if panel.index > 0:
+            return
+        ride_id, eventos = par
+        por_estado = {e['ride_status']: e for e in eventos}
+        ini, fin = por_estado.get('pickup'), por_estado.get('dropoff')
+        yield {
+            'ride_id': ride_id,
+            'estado': ('completo' if ini and fin else
+                       'sin_fin' if ini else 'sin_inicio'),
+            'inicio_ts': ini and ini['evento_ts'],
+            'fin_ts': fin and fin['evento_ts'],
+            'duracion_s': (ini and fin and round(
+                a_segundos(fin['evento_ts']) - a_segundos(ini['evento_ts']), 1)),
+            'tarifa_final': fin and round(fin['meter_reading'], 2),
+            'pasajeros': (fin or ini)['passenger_count'],
+            'origen_lat': ini and ini['latitude'],
+            'origen_lon': ini and ini['longitude'],
+            'destino_lat': fin and fin['latitude'],
+            'destino_lon': fin and fin['longitude'],
+            'procesado_ts': ahora(),
+        }
+
+
+class ResumenViajes(beam.PTransform):
+    """Un resumen por viaje, con ventanas de sesion por ride_id."""
+
+    def expand(self, inicio_y_fin):
+        return (
+            inicio_y_fin
+            | 'PorViaje' >> beam.Map(
+                lambda e: (e['ride_id'], e)).with_output_types(Tuple[str, dict])
+            | 'Sesion' >> beam.WindowInto(
+                window.Sessions(PAUSA_SESION),
+                # Sale apenas estan los dos extremos, sin esperar el cierre
+                trigger=trigger.AfterWatermark(early=trigger.AfterCount(2)),
+                accumulation_mode=trigger.AccumulationMode.ACCUMULATING)
+            | 'JuntarViaje' >> beam.GroupByKey()
+            | 'FilaViaje' >> beam.ParDo(FilaViaje())
+            | 'SinVentana' >> sin_ventana())
+
+
 def transformar(mensajes):
     """Logica del pipeline, igual en la prueba local y en Dataflow.
 
-    Devuelve (eventos, plata, errores). 'eventos' incluye los enroute y es
-    lo que va a usar la capa oro.
+    Devuelve un diccionario con las cuatro salidas.
     """
     r = mensajes | 'Validar' >> beam.ParDo(Validar()).with_outputs(
         'errores', main='validos')
     eventos = r.validos | 'Deduplicar' >> Deduplicar()
-    plata = (
-        eventos
-        | 'SoloInicioYFin' >> beam.Filter(lambda e: e['ride_status'] != 'enroute')
-        | 'FilaPlata' >> beam.ParDo(FilaPlata()))
-    return eventos, plata, r.errores
+    inicio_y_fin = eventos | 'SoloInicioYFin' >> beam.Filter(
+        lambda e: e['ride_status'] != 'enroute')
+    return {
+        'errores': r.errores,
+        'plata': inicio_y_fin | 'FilaPlata' >> beam.ParDo(FilaPlata()),
+        'minuto': eventos | 'MetricasMinuto' >> MetricasMinuto(),
+        'viajes': inicio_y_fin | 'ResumenViajes' >> ResumenViajes(),
+    }
 
 
 def escribir(filas, nombre, tabla):
@@ -230,17 +383,24 @@ def escribir(filas, nombre, tabla):
 
 
 def correr_local(archivo, opciones):
-    """Lee un archivo, muestra las dos salidas y los contadores."""
+    """Lee un archivo, muestra las cuatro salidas y los contadores."""
     p = beam.Pipeline(options=opciones)
     mensajes = (
         p
         | 'LeerArchivo' >> beam.io.ReadFromText(archivo)
         | 'ABytes' >> beam.Map(lambda linea: linea.encode('utf-8')))
-    _, plata, errores = transformar(mensajes)
-    plata | 'VerPlata' >> beam.Map(
+    salidas = transformar(mensajes)
+    salidas['plata'] | 'VerPlata' >> beam.Map(
         lambda f: print('PLATA   %-8s %s' % (f['ride_status'], f['ride_id'])))
-    errores | 'VerErrores' >> beam.Map(
+    salidas['errores'] | 'VerErrores' >> beam.Map(
         lambda f: print('ERROR   %-20s %s' % (f['motivo'], f['detalle'])))
+    salidas['minuto'] | 'VerMinuto' >> beam.Map(
+        lambda f: print('MINUTO  %s  viajes %s  pasajeros %s  ingresos %s' % (
+            f['ventana_inicio'][11:16], f['viajes_en_curso'], f['pasajeros'],
+            f['ingresos'])))
+    salidas['viajes'] | 'VerViajes' >> beam.Map(
+        lambda f: print('VIAJE   %-10s %s  duracion %s s  tarifa %s' % (
+            f['estado'], f['ride_id'], f['duracion_s'], f['tarifa_final'])))
     resultado = p.run()
     resultado.wait_until_finish()
     print('\nContadores')
@@ -264,9 +424,11 @@ def correr_streaming(args, opciones):
             timestamp_attribute=args.atributo_hora)
         mensajes = (mensajes, pruebas) | 'Unir' >> beam.Flatten()
 
-    _, plata, errores = transformar(mensajes)
-    escribir(plata, 'EscribirPlata', args.tabla_plata)
-    escribir(errores, 'EscribirErrores', args.tabla_errores)
+    salidas = transformar(mensajes)
+    escribir(salidas['plata'], 'EscribirPlata', args.tabla_plata)
+    escribir(salidas['errores'], 'EscribirErrores', args.tabla_errores)
+    escribir(salidas['minuto'], 'EscribirMinuto', args.tabla_minuto)
+    escribir(salidas['viajes'], 'EscribirViajes', args.tabla_viajes)
     p.run()  # No espera: en Dataflow el job sigue solo en la nube
 
 
@@ -278,14 +440,17 @@ def main(argv=None):
     ap.add_argument('--atributo_hora', default='ts')
     ap.add_argument('--tabla_plata', help='PROYECTO:taxi_plata.eventos_viaje')
     ap.add_argument('--tabla_errores', help='PROYECTO:taxi_bronce.errores')
+    ap.add_argument('--tabla_minuto', help='PROYECTO:taxi_oro.metricas_minuto')
+    ap.add_argument('--tabla_viajes', help='PROYECTO:taxi_oro.viajes')
     args, resto = ap.parse_known_args(argv)
 
     opciones = PipelineOptions(resto, save_main_session=True)
     if args.archivo:
         correr_local(args.archivo, opciones)
         return
-    if not (args.suscripcion and args.tabla_plata and args.tabla_errores):
-        ap.error('faltan --suscripcion, --tabla_plata y --tabla_errores')
+    if not (args.suscripcion and args.tabla_plata and args.tabla_errores
+            and args.tabla_minuto and args.tabla_viajes):
+        ap.error('faltan --suscripcion o alguna de las cuatro tablas')
     correr_streaming(args, opciones)
 
 
