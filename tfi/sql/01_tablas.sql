@@ -29,7 +29,7 @@ OPTIONS (partition_expiration_days = 30);
 -- Una ventana puede tener varias filas, una por disparo. Para consultar, usar la vista.
 CREATE TABLE IF NOT EXISTS taxi_oro.metricas_minuto (
   ventana_inicio TIMESTAMP NOT NULL OPTIONS (description = 'Minuto al que corresponde la fila'),
-  disparo STRING NOT NULL OPTIONS (description = 'adelanto, a_tiempo o tardio'),
+  disparo STRING NOT NULL OPTIONS (description = 'adelanto, a_tiempo, tardio o reproceso'),
   numero INT64 NOT NULL OPTIONS (description = 'Orden del disparo dentro de la ventana'),
   viajes_en_curso INT64 NOT NULL OPTIONS (description = 'Viajes distintos con algun evento en el minuto'),
   pasajeros INT64 NOT NULL OPTIONS (description = 'Pasajeros de esos viajes'),
@@ -64,3 +64,58 @@ CREATE TABLE IF NOT EXISTS taxi_oro.viajes (
 )
 PARTITION BY DATE(procesado_ts)
 CLUSTER BY estado;
+
+-- Tablas que llena la orquestacion (orquestacion/lotes.yaml)
+
+CREATE TABLE IF NOT EXISTS taxi_oro.metricas_hora (
+  hora TIMESTAMP NOT NULL,
+  minutos_con_datos INT64 NOT NULL OPTIONS (description = '60 si la hora esta completa'),
+  viajes_en_curso_prom FLOAT64 OPTIONS (description = 'Promedio de los minutos'),
+  viajes_en_curso_max INT64,
+  pasajeros_prom FLOAT64,
+  ingresos FLOAT64 OPTIONS (description = 'Suma de los minutos'),
+  mensajes INT64,
+  viajes_iniciados INT64,
+  viajes_terminados INT64,
+  calculado_ts TIMESTAMP NOT NULL
+)
+PARTITION BY DATE(hora);
+
+-- Viajes completos, por hora de finalizacion y zona de origen.
+-- Para promediar varias horas, dividir las sumas por 'viajes'.
+CREATE TABLE IF NOT EXISTS taxi_oro.viajes_zona (
+  hora TIMESTAMP NOT NULL,
+  zona_id STRING NOT NULL OPTIONS (description = '0 si el origen no cae en ninguna zona'),
+  zona STRING NOT NULL,
+  distrito STRING,
+  zona_lat FLOAT64 OPTIONS (description = 'Centro de la zona, para el mapa'),
+  zona_lon FLOAT64,
+  viajes INT64 NOT NULL,
+  duracion_total_s FLOAT64 NOT NULL,
+  tarifa_total FLOAT64 NOT NULL,
+  calculado_ts TIMESTAMP NOT NULL
+)
+PARTITION BY DATE(hora);
+
+CREATE TABLE IF NOT EXISTS taxi_calidad.resultados (
+  hora TIMESTAMP NOT NULL OPTIONS (description = 'Hora de los datos controlados'),
+  control STRING NOT NULL,
+  valor FLOAT64,
+  umbral FLOAT64 NOT NULL OPTIONS (description = 'Falla si el valor lo supera'),
+  unidad STRING NOT NULL,
+  estado STRING NOT NULL OPTIONS (description = 'ok, falla o no_evaluable'),
+  controlado_ts TIMESTAMP NOT NULL
+)
+PARTITION BY DATE(hora);
+
+-- Una fila por cada reproceso ejecutado
+CREATE TABLE IF NOT EXISTS taxi_calidad.reprocesos (
+  ejecutado_ts TIMESTAMP NOT NULL,
+  desde TIMESTAMP NOT NULL,
+  hasta TIMESTAMP NOT NULL,
+  mensajes INT64 OPTIONS (description = 'Validos y sin repetir, leidos de bronce'),
+  minutos_leidos INT64,
+  minutos_corregidos INT64 OPTIONS (description = 'Minutos de oro que faltaban o cambiaron'),
+  filas_plata INT64,
+  viajes INT64
+);

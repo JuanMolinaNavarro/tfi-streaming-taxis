@@ -36,8 +36,9 @@ for R in dataflow.worker pubsub.editor bigquery.dataEditor \
          bigquery.jobUser storage.objectAdmin artifactregistry.reader; do
   dar_rol sa-dataflow "$R"
 done
-for R in dataflow.developer pubsub.editor bigquery.dataEditor bigquery.jobUser \
-         storage.objectAdmin workflows.invoker logging.logWriter; do
+# compute.viewer: para lanzar un job hay que poder leer los tipos de maquina
+for R in dataflow.developer compute.viewer pubsub.editor bigquery.dataEditor \
+         bigquery.jobUser storage.objectAdmin workflows.invoker logging.logWriter; do
   dar_rol sa-orquestador "$R"
 done
 # La orquestacion lanza jobs que corren con la identidad del pipeline

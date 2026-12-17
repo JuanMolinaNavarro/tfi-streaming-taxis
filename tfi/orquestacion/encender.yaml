@@ -1,0 +1,135 @@
+# Enciende el pipeline: crea las suscripciones y lanza el job de Dataflow
+# desde la plantilla que genera despliegue/orquestar.sh. DESDE ACA SE GASTA CREDITO.
+# Si ya hay un job encendido, no hace nada.
+#   {"validar": true}  comprueba la plantilla y los permisos sin encender nada
+main:
+  params: [args]
+  steps:
+    - sin_argumentos:
+        switch:
+          - condition: ${args == null}
+            assign:
+              - args: {}
+    - preparar:
+        assign:
+          - proyecto: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: ${sys.get_env("GOOGLE_CLOUD_LOCATION")}
+          - bucket: ${proyecto + "-taxi"}
+          - job: taxi-etl
+          - validar: ${default(map.get(args, "validar"), false)}
+          - jobs_url: ${"https://dataflow.googleapis.com/v1b3/projects/" + proyecto + "/locations/" + region}
+          - subs_url: ${"https://pubsub.googleapis.com/v1/projects/" + proyecto + "/subscriptions/"}
+          - vacio: []
+          - topico: projects/pubsub-public-data/topics/taxirides-realtime
+    - buscar_activo:
+        try:
+          call: http.get
+          args:
+            url: ${jobs_url + "/jobs"}
+            query: {filter: ACTIVE, name: "${job}"}
+            auth: {type: OAuth2}
+          result: activos
+        retry: ${http.default_retry}
+    - ya_encendido:
+        switch:
+          - condition: ${len(default(map.get(activos.body, "jobs"), vacio)) > 0}
+            return: ${"Ya estaba encendido. Job " + activos.body.jobs[0].id}
+          - condition: ${validar}
+            next: lanzar
+    - suscripciones:
+        for:
+          value: s
+          in:
+            # Bronce primero, para que el crudo cubra todo lo que lee Dataflow
+            - nombre: sub-bronce
+              cuerpo:
+                topic: ${topico}
+                cloudStorageConfig:
+                  bucket: ${bucket}
+                  filenamePrefix: bronce/
+                  filenameSuffix: .jsonl
+                  filenameDatetimeFormat: YYYY-MM-DD/hh_mm_ssZ
+                  maxDuration: 120s
+                  textConfig: {}
+            - nombre: sub-taxi
+              cuerpo:
+                topic: ${topico}
+                ackDeadlineSeconds: 60
+                messageRetentionDuration: 86400s
+            - nombre: sub-pruebas
+              cuerpo:
+                topic: ${"projects/" + proyecto + "/topics/taxi-pruebas"}
+                ackDeadlineSeconds: 60
+                messageRetentionDuration: 86400s
+          steps:
+            - crear:
+                try:
+                  call: http.put
+                  args:
+                    url: ${subs_url + s.nombre}
+                    auth: {type: OAuth2}
+                    body: ${s.cuerpo}
+                retry: ${http.default_retry}
+                except:
+                  as: e
+                  steps:
+                    - ya_existe:
+                        switch:
+                          - condition: ${not("HttpError" in e.tags)}
+                            raise: ${e}
+                          - condition: ${e.code != 409}  # 409: ya existe
+                            raise: ${e}
+    - lanzar:
+        call: http.post
+        args:
+          url: ${jobs_url + "/templates:launch"}
+          query:
+            gcsPath: ${"gs://" + bucket + "/plantillas/taxi-etl"}
+            validateOnly: ${validar}
+          auth: {type: OAuth2}
+          body:
+            jobName: ${job}
+            environment:
+              numWorkers: 2
+              maxWorkers: 2
+              machineType: e2-standard-2
+              enableStreamingEngine: true
+              tempLocation: ${"gs://" + bucket + "/tmp"}
+              serviceAccountEmail: ${"sa-dataflow@" + proyecto + ".iam.gserviceaccount.com"}
+        result: lanzado
+    - solo_validar:
+        switch:
+          - condition: ${validar}
+            return: La plantilla y los permisos estan bien. No se encendio nada.
+    - inicio:
+        assign:
+          - job_id: ${lanzado.body.job.id}
+          - limite: ${sys.now() + 900}
+          - estados_finales: [JOB_STATE_FAILED, JOB_STATE_CANCELLED, JOB_STATE_DONE]
+    - esperar:
+        call: sys.sleep
+        args: {seconds: 20}
+    - ver_estado:
+        try:
+          call: http.get
+          args:
+            url: ${jobs_url + "/jobs/" + job_id}
+            auth: {type: OAuth2}
+          result: estado
+        retry: ${http.default_retry}
+    - decidir:
+        switch:
+          - condition: ${estado.body.currentState == "JOB_STATE_RUNNING"}
+            next: avisar
+          - condition: ${estado.body.currentState in estados_finales}
+            raise: ${"El job " + job_id + " termino en " + estado.body.currentState}
+          - condition: ${sys.now() > limite}
+            raise: ${"El job " + job_id + " no arranco en 15 minutos"}
+        next: esperar
+    - avisar:
+        call: sys.log
+        args:
+          severity: NOTICE
+          json: {accion: encender, job_id: "${job_id}"}
+    - fin:
+        return: ${"Encendido. Job " + job_id}

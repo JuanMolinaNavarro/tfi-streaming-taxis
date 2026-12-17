@@ -10,7 +10,7 @@ WITH demoras AS (
       IF(disparo = 'adelanto', ultimo_evento_ts, TIMESTAMP_ADD(ventana_inicio, INTERVAL 1 MINUTE)),
       MILLISECOND) / 1000 AS demora_s
   FROM taxi_oro.metricas_minuto
-  WHERE disparo != 'tardio'
+  WHERE disparo IN ('adelanto', 'a_tiempo')
     AND procesado_ts >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 MINUTE)
 )
 SELECT

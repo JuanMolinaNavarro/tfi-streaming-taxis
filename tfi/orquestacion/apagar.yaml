@@ -1,0 +1,130 @@
+# Apaga el pipeline: drena el job, borra las suscripciones y lanza los lotes
+# para completar la ultima hora. Se puede ejecutar varias veces.
+# Si el drenado no termina en 20 minutos, cancela el job para dejar de gastar.
+main:
+  steps:
+    - preparar:
+        assign:
+          - proyecto: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: ${sys.get_env("GOOGLE_CLOUD_LOCATION")}
+          - jobs_url: ${"https://dataflow.googleapis.com/v1b3/projects/" + proyecto + "/locations/" + region + "/jobs"}
+          - subs_url: ${"https://pubsub.googleapis.com/v1/projects/" + proyecto + "/subscriptions/"}
+          - limite_drenado: ${sys.now() + 1200}
+          - limite_final: ${sys.now() + 1800}
+          - cancelado: false
+          - vacio: []
+    - buscar_activo:
+        try:
+          call: http.get
+          args:
+            url: ${jobs_url}
+            query: {filter: ACTIVE, name: taxi-etl}
+            auth: {type: OAuth2}
+          result: activos
+        retry: ${http.default_retry}
+    - listar:
+        assign:
+          - jobs: ${default(map.get(activos.body, "jobs"), vacio)}
+    - hay_job:
+        switch:
+          - condition: ${len(jobs) == 0}
+            next: borrar_suscripciones
+    - drenar:
+        for:
+          value: j
+          in: ${jobs}
+          steps:
+            - pedir_drenado:
+                switch:
+                  - condition: ${j.currentState == "JOB_STATE_RUNNING"}
+                    steps:
+                      - pedir:
+                          try:
+                            call: http.put
+                            args:
+                              url: ${jobs_url + "/" + j.id}
+                              auth: {type: OAuth2}
+                              body: {requestedState: JOB_STATE_DRAINED}
+                          except:
+                            as: e
+                            steps:
+                              - seguir:  # se vuelve a pedir en la proxima vuelta
+                                  call: sys.log
+                                  args: {severity: WARNING, text: Dataflow no acepto el drenado. Se reintenta.}
+    - esperar:
+        call: sys.sleep
+        args: {seconds: 20}
+    - ver_activos:
+        try:
+          call: http.get
+          args:
+            url: ${jobs_url}
+            query: {filter: ACTIVE, name: taxi-etl}
+            auth: {type: OAuth2}
+          result: activos
+        retry: ${http.default_retry}
+    - decidir:
+        assign:
+          - jobs: ${default(map.get(activos.body, "jobs"), vacio)}
+    - termino:
+        switch:
+          - condition: ${len(jobs) == 0}
+            next: borrar_suscripciones
+          - condition: ${sys.now() > limite_final}
+            raise: El job sigue activo despues de 30 minutos. Revisalo en la consola de Dataflow.
+          - condition: ${sys.now() > limite_drenado and not(cancelado)}
+            next: cancelar
+          - condition: ${cancelado}
+            next: esperar
+        next: drenar  # por si el job recien termino de arrancar
+    - cancelar:
+        for:
+          value: j
+          in: ${jobs}
+          steps:
+            - pedir_cancelacion:
+                try:
+                  call: http.put
+                  args:
+                    url: ${jobs_url + "/" + j.id}
+                    auth: {type: OAuth2}
+                    body: {requestedState: JOB_STATE_CANCELLED}
+                retry: ${http.default_retry}
+    - marcar_cancelado:
+        assign:
+          - cancelado: true
+        next: esperar
+    - borrar_suscripciones:
+        for:
+          value: s
+          in: [sub-taxi, sub-pruebas, sub-bronce]
+          steps:
+            - borrar:
+                try:
+                  call: http.delete
+                  args:
+                    url: ${subs_url + s}
+                    auth: {type: OAuth2}
+                retry: ${http.default_retry}
+                except:
+                  as: e
+                  steps:
+                    - no_existe:
+                        switch:
+                          - condition: ${not("HttpError" in e.tags)}
+                            raise: ${e}
+                          - condition: ${e.code != 404}  # 404: ya no existe
+                            raise: ${e}
+    - ultima_hora:
+        call: http.post
+        args:
+          url: ${"https://workflowexecutions.googleapis.com/v1/projects/" + proyecto + "/locations/" + region + "/workflows/lotes/executions"}
+          auth: {type: OAuth2}
+          body: {}
+    - avisar:
+        call: sys.log
+        args:
+          severity: ${if(cancelado, "ERROR", "NOTICE")}
+          json: {accion: apagar, cancelado: "${cancelado}"}
+    - fin:
+        return: ${if(cancelado, "Apagado, pero hubo que cancelar el job", "Apagado")}

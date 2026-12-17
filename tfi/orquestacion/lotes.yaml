@@ -1,0 +1,129 @@
+# Procesos por lotes sobre oro: metricas por hora, viajes por zona y controles de calidad.
+# Sin argumentos recalcula las ultimas 4 horas. Se puede repetir sin duplicar datos.
+#   {"desde": "2026-12-17T19:00:00Z", "hasta": "2026-12-17T22:00:00Z"}   otro periodo, en UTC
+#   agregando "reprocesar": true   antes rehace plata y oro desde bronce
+main:
+  params: [args]
+  steps:
+    - sin_argumentos:
+        switch:
+          - condition: ${args == null}
+            assign:
+              - args: {}
+    - preparar:
+        assign:
+          - desde: ${default(map.get(args, "desde"), "")}
+          - hasta: ${default(map.get(args, "hasta"), "")}
+          - reprocesar: ${default(map.get(args, "reprocesar"), false)}
+    - revisar_argumentos:
+        switch:
+          - condition: ${(desde == "") != (hasta == "")}
+            raise: Hay que indicar desde y hasta, o ninguno de los dos
+          - condition: ${reprocesar and desde == ""}
+            raise: Para reprocesar hay que indicar desde y hasta
+          - condition: ${desde == ""}
+            assign:
+              - desde: ${time.format(sys.now() - 3 * 3600)}
+              - hasta: ${time.format(sys.now())}
+    - reproceso:
+        switch:
+          - condition: ${reprocesar}
+            call: consultar
+            args:
+              sql: CALL taxi_oro.reprocesar(@desde, @hasta)
+              desde: ${desde}
+              hasta: ${hasta}
+    - horas:
+        call: consultar
+        args:
+          sql: CALL taxi_oro.calcular_horas(@desde, @hasta)
+          desde: ${desde}
+          hasta: ${hasta}
+    - zonas:
+        call: consultar
+        args:
+          sql: CALL taxi_oro.calcular_zonas(@desde, @hasta)
+          desde: ${desde}
+          hasta: ${hasta}
+    - calidad:
+        call: consultar
+        args:
+          sql: CALL taxi_calidad.controlar(@desde, @hasta)
+          desde: ${desde}
+          hasta: ${hasta}
+    - leer_fallas:
+        call: consultar
+        args:
+          sql: >-
+            SELECT FORMAT_TIMESTAMP('%d/%m %H:%M', hora), control, CAST(valor AS STRING)
+            FROM taxi_calidad.resultados
+            WHERE estado = 'falla' AND hora >= TIMESTAMP_TRUNC(@desde, HOUR) AND hora < @hasta
+            ORDER BY hora, control
+          desde: ${desde}
+          hasta: ${hasta}
+        result: fallas
+    - registrar_fallas:
+        for:
+          value: f
+          in: ${fallas}
+          steps:
+            - registrar:
+                call: sys.log
+                args:
+                  severity: WARNING
+                  json:
+                    accion: control_de_calidad
+                    hora: ${f.f[0].v}
+                    control: ${f.f[1].v}
+                    valor: ${f.f[2].v}
+    - avisar:
+        call: sys.log
+        args:
+          severity: NOTICE
+          json: {accion: lotes, desde: "${desde}", hasta: "${hasta}", reproceso: "${reprocesar}", fallas: "${len(fallas)}"}
+    - fin:
+        return: ${"Listo, de " + desde + " a " + hasta + ". Controles con falla - " + string(len(fallas))}
+
+# Ejecuta una consulta en BigQuery, espera a que termine y devuelve las filas
+consultar:
+  params: [sql, desde, hasta]
+  steps:
+    - preparar:
+        assign:
+          - url: ${"https://bigquery.googleapis.com/bigquery/v2/projects/" + sys.get_env("GOOGLE_CLOUD_PROJECT_ID") + "/queries"}
+          - vacio: []
+    - enviar:
+        call: http.post
+        args:
+          url: ${url}
+          auth: {type: OAuth2}
+          timeout: 300
+          body:
+            query: ${sql}
+            useLegacySql: false
+            location: US
+            timeoutMs: 60000
+            parameterMode: NAMED
+            queryParameters:
+              - name: desde
+                parameterType: {type: TIMESTAMP}
+                parameterValue: {value: "${desde}"}
+              - name: hasta
+                parameterType: {type: TIMESTAMP}
+                parameterValue: {value: "${hasta}"}
+        result: r
+    - termino:
+        switch:
+          - condition: ${r.body.jobComplete}
+            return: ${default(map.get(r.body, "rows"), vacio)}
+    - seguir_esperando:
+        try:
+          call: http.get
+          args:
+            url: ${url + "/" + r.body.jobReference.jobId}
+            query: {location: US, timeoutMs: 60000}
+            auth: {type: OAuth2}
+            timeout: 300
+          result: r
+        retry: ${http.default_retry}
+        next: termino
