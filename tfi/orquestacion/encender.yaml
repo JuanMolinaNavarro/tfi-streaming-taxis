@@ -3,20 +3,25 @@
 # Si ya hay un job encendido, no hace nada.
 #   {"validar": true}  comprueba la plantilla y los permisos sin encender nada
 main:
-  params: [args]
+  params: [entrada]
   steps:
     - sin_argumentos:
+        assign:
+          - opciones: {}
+    - con_argumentos:
         switch:
-          - condition: ${args == null}
-            assign:
-              - args: {}
+          - condition: ${entrada != null}
+            steps:
+              - usar_entrada:
+                  assign:
+                    - opciones: ${entrada}
     - preparar:
         assign:
           - proyecto: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
           - region: ${sys.get_env("GOOGLE_CLOUD_LOCATION")}
           - bucket: ${proyecto + "-taxi"}
           - job: taxi-etl
-          - validar: ${default(map.get(args, "validar"), false)}
+          - validar: ${default(map.get(opciones, "validar"), false)}
           - jobs_url: ${"https://dataflow.googleapis.com/v1b3/projects/" + proyecto + "/locations/" + region}
           - subs_url: ${"https://pubsub.googleapis.com/v1/projects/" + proyecto + "/subscriptions/"}
           - vacio: []
@@ -36,31 +41,34 @@ main:
             return: ${"Ya estaba encendido. Job " + activos.body.jobs[0].id}
           - condition: ${validar}
             next: lanzar
+    - lista_de_suscripciones:
+        assign:
+          # Bronce primero, para que el crudo cubra todo lo que lee Dataflow
+          - subs:
+              - nombre: sub-bronce
+                cuerpo:
+                  topic: ${topico}
+                  cloudStorageConfig:
+                    bucket: ${bucket}
+                    filenamePrefix: bronce/
+                    filenameSuffix: .jsonl
+                    filenameDatetimeFormat: YYYY-MM-DD/hh_mm_ssZ
+                    maxDuration: 120s
+                    textConfig: {}
+              - nombre: sub-taxi
+                cuerpo:
+                  topic: ${topico}
+                  ackDeadlineSeconds: 60
+                  messageRetentionDuration: 86400s
+              - nombre: sub-pruebas
+                cuerpo:
+                  topic: ${"projects/" + proyecto + "/topics/taxi-pruebas"}
+                  ackDeadlineSeconds: 60
+                  messageRetentionDuration: 86400s
     - suscripciones:
         for:
           value: s
-          in:
-            # Bronce primero, para que el crudo cubra todo lo que lee Dataflow
-            - nombre: sub-bronce
-              cuerpo:
-                topic: ${topico}
-                cloudStorageConfig:
-                  bucket: ${bucket}
-                  filenamePrefix: bronce/
-                  filenameSuffix: .jsonl
-                  filenameDatetimeFormat: YYYY-MM-DD/hh_mm_ssZ
-                  maxDuration: 120s
-                  textConfig: {}
-            - nombre: sub-taxi
-              cuerpo:
-                topic: ${topico}
-                ackDeadlineSeconds: 60
-                messageRetentionDuration: 86400s
-            - nombre: sub-pruebas
-              cuerpo:
-                topic: ${"projects/" + proyecto + "/topics/taxi-pruebas"}
-                ackDeadlineSeconds: 60
-                messageRetentionDuration: 86400s
+          in: ${subs}
           steps:
             - crear:
                 try:

@@ -3,18 +3,23 @@
 #   {"desde": "2026-12-17T19:00:00Z", "hasta": "2026-12-17T22:00:00Z"}   otro periodo, en UTC
 #   agregando "reprocesar": true   antes rehace plata y oro desde bronce
 main:
-  params: [args]
+  params: [entrada]
   steps:
     - sin_argumentos:
+        assign:
+          - opciones: {}
+    - con_argumentos:
         switch:
-          - condition: ${args == null}
-            assign:
-              - args: {}
+          - condition: ${entrada != null}
+            steps:
+              - usar_entrada:
+                  assign:
+                    - opciones: ${entrada}
     - preparar:
         assign:
-          - desde: ${default(map.get(args, "desde"), "")}
-          - hasta: ${default(map.get(args, "hasta"), "")}
-          - reprocesar: ${default(map.get(args, "reprocesar"), false)}
+          - desde: ${default(map.get(opciones, "desde"), "")}
+          - hasta: ${default(map.get(opciones, "hasta"), "")}
+          - reprocesar: ${default(map.get(opciones, "reprocesar"), false)}
     - revisar_argumentos:
         switch:
           - condition: ${(desde == "") != (hasta == "")}
@@ -22,17 +27,21 @@ main:
           - condition: ${reprocesar and desde == ""}
             raise: Para reprocesar hay que indicar desde y hasta
           - condition: ${desde == ""}
-            assign:
-              - desde: ${time.format(sys.now() - 3 * 3600)}
-              - hasta: ${time.format(sys.now())}
+            steps:
+              - ultimas_horas:
+                  assign:
+                    - desde: ${time.format(sys.now() - 3 * 3600)}
+                    - hasta: ${time.format(sys.now())}
     - reproceso:
         switch:
           - condition: ${reprocesar}
-            call: consultar
-            args:
-              sql: CALL taxi_oro.reprocesar(@desde, @hasta)
-              desde: ${desde}
-              hasta: ${hasta}
+            steps:
+              - rehacer_desde_bronce:
+                  call: consultar
+                  args:
+                    sql: CALL taxi_oro.reprocesar(@desde, @hasta)
+                    desde: ${desde}
+                    hasta: ${hasta}
     - horas:
         call: consultar
         args:
