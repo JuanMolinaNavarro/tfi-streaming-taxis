@@ -34,22 +34,22 @@ Usamos **Workflows con Cloud Scheduler**. La lógica de datos queda en procedimi
 | **Controles de calidad** | Incluidos (*assertions*) | Los escribimos en SQL | Los escribimos en SQL o con operadores |
 | **Reproceso** | Manual, con variables | Un argumento del flujo | Incluido (*backfill*), con historial por fecha |
 | **Complejidad** | Baja, pero solo cubre parte del trabajo | Baja: tres archivos YAML, sin servidores | Alta: hay que aprender Airflow y mantener un entorno |
-| **Costo mensual estimado** | USD 0 la herramienta, más BigQuery | Menos de USD 1 | Unos USD 585 |
+| **Costo mensual estimado** | USD 0 la herramienta, más BigQuery | Menos de USD 1 | USD 344,88 |
 | **Portabilidad** | Media: el SQL se puede llevar, el proyecto es de Dataform | Baja: el YAML solo funciona en Google Cloud | Alta: los DAG funcionan en cualquier Airflow |
 
 ### De dónde salen los costos
 
-Son estimaciones con los precios publicados. **Falta confirmarlas con la calculadora oficial.**
+Composer y BigQuery salen de la calculadora oficial, consultada el 18/12/2026. Workflows y Cloud Scheduler no figuran en la calculadora, así que se calcularon con sus páginas oficiales de precios.
 
 - **Workflows.** Medimos los pasos con una simulación: `encender` usa unos 28, `apagar` unos 72 y `lotes` 23. Con un encendido por día y lotes cada hora son unos 19.600 pasos por mes. Los primeros 5.000 son gratis y el resto cuesta USD 0,01 cada 1.000: unos USD 0,15. Las llamadas a las API de Google cuentan como pasos internos.
 - **Cloud Scheduler.** Usamos tres trabajos, que entran en los tres gratuitos de cada cuenta de facturación.
-- **Composer 3.** Cuesta USD 0,06 por DCU-hora en Iowa. El ejemplo de la página oficial usa entre 12 y 15 DCU y suma unos USD 195 en 10 días. En 30 días son unos USD 585. Un entorno más chico costaría menos, pero se paga todo el tiempo que existe, se use o no.
-- **BigQuery** se paga igual con las tres. Con los datos actuales, cada corrida de `lotes` lee unos 85 MB. Son unos 60 GB por mes y el primer TiB es gratis. Con el pipeline encendido todo el día sería más.
+- **Composer 3.** En la calculadora figura como *Managed Service for Apache Airflow (formerly Cloud Composer)*. Con el tipo *Managed Airflow (Gen 3)*, en Iowa, el entorno *Small*, 730 horas por mes y el resto de los valores por defecto, da **USD 344,88 por mes**. Es el entorno más chico y se paga todo el tiempo que existe, se use o no.
+- **BigQuery** se paga igual con las tres. Con los datos actuales, cada corrida de `lotes` lee unos 85 MB. Son unos 60 GB por mes y el primer TiB es gratis: la calculadora, con el tipo *On-Demand*, la multirregión *United States* y 0,06 TiB consultados, da **USD 0**. Con el pipeline encendido todo el día sería más.
 
 ## Motivos
 
 1. **Cubre las cuatro tareas con una sola herramienta.** Dataform no puede encender ni apagar Dataflow.
-2. **Costo.** Composer costaría por mes casi el doble que todo el crédito de prueba, para correr unas pocas tareas.
+2. **Costo.** Composer costaría por mes más que todo el crédito de prueba (USD 300), para correr unas pocas tareas.
 3. **Nada que mantener.** No hay servidores ni entornos que haya que crear y borrar.
 4. **El punto débil es acotado.** La portabilidad es baja, pero la lógica está en SQL. Si hubiera que migrar, se reescriben tres archivos YAML.
 
@@ -69,6 +69,7 @@ Son estimaciones con los precios publicados. **Falta confirmarlas con la calcula
 
 ## Fuentes
 
+- Calculadora oficial: <https://cloud.google.com/products/calculator>
 - Precios de Workflows: <https://cloud.google.com/workflows/pricing>
 - Precios de Cloud Scheduler: <https://cloud.google.com/scheduler/pricing>
 - Precios de Composer: <https://cloud.google.com/composer/pricing>
