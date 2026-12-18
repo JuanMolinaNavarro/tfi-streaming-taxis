@@ -25,6 +25,7 @@ BEGIN
       AND ventana_inicio < TIMESTAMP_ADD(fin, INTERVAL 2 HOUR)
       -- Con el pipeline encendido, los ultimos minutos todavia no son definitivos
       AND ventana_inicio < TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 5 MINUTE)
+      AND disparo != 'adelanto'
     WINDOW w AS (ORDER BY ventana_inicio)
   ),
   por_hora AS (
@@ -39,13 +40,22 @@ BEGIN
     FROM minutos
     GROUP BY hora
   ),
+  -- Se cuentan por el minuto del evento y solo en los minutos ya cerrados,
+  -- para dividir por los mensajes de esos mismos minutos
   errores AS (
     SELECT
-      TIMESTAMP_TRUNC(ingreso_ts, HOUR) AS hora,
-      COUNTIF(motivo = 'valor_negativo') AS negativos,
-      COUNTIF(motivo = 'fuera_de_nueva_york') AS afuera
-    FROM taxi_bronce.errores
-    WHERE ingreso_ts >= ini AND ingreso_ts < fin
+      TIMESTAMP_TRUNC(m.ventana_inicio, HOUR) AS hora,
+      COUNTIF(e.motivo = 'valor_negativo') AS negativos,
+      COUNTIF(e.motivo = 'fuera_de_nueva_york') AS afuera
+    FROM (
+      SELECT
+        motivo,
+        TIMESTAMP_TRUNC(SAFE.TIMESTAMP(JSON_VALUE(crudo, '$.timestamp')), MINUTE) AS minuto
+      FROM taxi_bronce.errores
+      WHERE ingreso_ts >= ini AND ingreso_ts < TIMESTAMP_ADD(fin, INTERVAL 1 HOUR)
+        AND motivo IN ('valor_negativo', 'fuera_de_nueva_york')
+    ) AS e
+    JOIN minutos AS m ON m.ventana_inicio = e.minuto
     GROUP BY hora
   ),
   eventos AS (
