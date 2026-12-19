@@ -1,6 +1,7 @@
 -- Vistas que lee el tablero de Looker Studio (consigna 5). Las horas van en hora de Argentina.
--- Muestran las ultimas 24 horas con datos, para que el tablero no quede vacio
--- cuando el pipeline esta apagado. Cuan viejo es el dato lo dice v_tablero_ahora.
+-- Los minutos muestran las ultimas 24 horas con datos y las zonas los ultimos 7 dias
+-- con datos, para que el tablero no quede vacio cuando el pipeline esta apagado.
+-- Cuan viejo es el dato lo dice v_tablero_ahora.
 
 -- Un renglon por minuto cerrado. Responde P1 y P2.
 -- El primer y el ultimo minuto de una corrida quedan a medio contar: no se muestran.
@@ -15,7 +16,7 @@ WITH cerrados AS (
     LAG(mensajes) OVER w AS mensajes_antes,
     LEAD(mensajes) OVER w AS mensajes_despues
   FROM taxi_oro.v_metricas_minuto
-  WHERE ventana_inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)
+  WHERE ventana_inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY)
     -- Un minuto en 'adelanto' todavia se esta contando
     AND disparo != 'adelanto'
   WINDOW w AS (ORDER BY ventana_inicio)
@@ -40,7 +41,7 @@ WITH ultimo AS (
 dato AS (
   SELECT MAX(ultimo_evento_ts) AS ts
   FROM taxi_oro.metricas_minuto
-  WHERE ventana_inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)
+  WHERE ventana_inicio >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY)
 )
 SELECT
   -- Como texto: asi Looker Studio no filtra los indicadores por periodo
@@ -58,12 +59,13 @@ FROM ultimo AS u
 CROSS JOIN dato AS d;
 
 -- Un renglon por zona de origen. Responde P3 y alimenta el mapa.
--- Se actualiza cuando corre el flujo 'lotes'.
+-- Se actualiza cuando corre el flujo 'lotes'. Suma 7 dias: con pocas horas,
+-- la mayoria de las zonas tiene muy pocos viajes y el promedio no dice nada.
 CREATE OR REPLACE VIEW taxi_oro.v_tablero_zonas AS
 WITH zonas AS (
   SELECT hora, zona, distrito, zona_lat, zona_lon, viajes, duracion_total_s, tarifa_total
   FROM taxi_oro.viajes_zona
-  WHERE hora >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)
+  WHERE hora >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 30 DAY)
     AND zona_id != '0'
 )
 SELECT
@@ -77,5 +79,5 @@ SELECT
   ROUND(SUM(duracion_total_s) / SUM(viajes) / 60, 1) AS duracion_prom_min,
   ROUND(SUM(tarifa_total) / SUM(viajes), 2) AS tarifa_prom
 FROM zonas
-WHERE hora >= TIMESTAMP_SUB((SELECT MAX(hora) FROM zonas), INTERVAL 23 HOUR)
+WHERE hora > TIMESTAMP_SUB((SELECT MAX(hora) FROM zonas), INTERVAL 7 DAY)
 GROUP BY zona, distrito;
