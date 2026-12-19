@@ -1,0 +1,26 @@
+{
+  "displayName": "TFI · Errores en los workers de Dataflow",
+  "documentation": {
+    "content": "Un worker del job `taxi-etl` registro un error. En una corrida normal no hay ninguno.\n\nEl caso mas grave es `There were errors inserting to BigQuery. Will not retry`: BigQuery rechazo una escritura (por ejemplo, por falta de permisos) y esas filas **no llegaron** a plata ni a oro.\n\n1. Leer el error en Logging y corregir la causa (permisos de `sa-dataflow`, tabla borrada).\n2. Anotar el periodo afectado.\n3. Cuando pasen 3 horas, rehacer ese periodo desde bronce con el flujo `lotes` y `\"reprocesar\": true`. Bronce no pasa por Dataflow, asi que tiene todos los mensajes.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Registro de error en un worker",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"dataflow_step\" AND resource.labels.job_name=\"taxi-etl\" AND log_id(\"dataflow.googleapis.com/worker\") AND severity>=ERROR",
+        "labelExtractors": {
+          "paso": "EXTRACT(resource.labels.step_id)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "severity": "ERROR"
+}

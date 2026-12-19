@@ -1,0 +1,26 @@
+{
+  "displayName": "TFI · Control de calidad con fallas",
+  "documentation": {
+    "content": "El flujo `lotes` encontro un control de calidad fuera de rango. El detalle esta en `taxi_calidad.resultados` (columnas control, valor y umbral).",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "El flujo lotes registro un control con fallas",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"workflows.googleapis.com/Workflow\" AND jsonPayload.accion=\"control_de_calidad\" AND severity>=WARNING",
+        "labelExtractors": {
+          "control": "EXTRACT(jsonPayload.control)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "86400s"
+  },
+  "severity": "WARNING"
+}

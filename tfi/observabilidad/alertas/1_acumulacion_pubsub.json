@@ -1,0 +1,32 @@
+{
+  "displayName": "TFI · Acumulacion creciente en Pub/Sub",
+  "documentation": {
+    "content": "El mensaje mas viejo de **sub-taxi** lleva mas de 2 minutos sin que Dataflow lo confirme: los mensajes llegan mas rapido de lo que se procesan.\n\n1. Ver si el job `taxi-etl` esta en ejecucion (Dataflow > Jobs).\n2. Si no hay job, encenderlo: `gcloud workflows run encender --location=us-central1`.\n3. Si hay job, mirar el retraso del sistema y los errores de los workers.\n\nMientras tanto no se pierde nada: Pub/Sub guarda los mensajes 24 horas.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Mensaje sin confirmar de mas de 2 minutos en sub-taxi",
+      "conditionThreshold": {
+        "filter": "metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\" resource.type=\"pubsub_subscription\" resource.label.\"subscription_id\"=\"sub-taxi\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "60s",
+            "perSeriesAligner": "ALIGN_MAX"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 120,
+        "duration": "120s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
+  "severity": "ERROR"
+}

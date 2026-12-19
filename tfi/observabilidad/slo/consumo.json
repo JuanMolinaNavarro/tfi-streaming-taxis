@@ -1,0 +1,17 @@
+{
+  "displayName": "99 % de los minutos sin mensajes esperando mas de 1 minuto en Pub/Sub",
+  "goal": 0.99,
+  "rollingPeriod": "86400s",
+  "serviceLevelIndicator": {
+    "windowsBased": {
+      "windowPeriod": "60s",
+      "metricMeanInRange": {
+        "timeSeries": "metric.type=\"pubsub.googleapis.com/subscription/oldest_unacked_message_age\" resource.type=\"pubsub_subscription\" resource.label.\"subscription_id\"=\"sub-taxi\"",
+        "range": {
+          "min": 0,
+          "max": 60
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "displayName": "TFI · Datos atrasados en Dataflow",
+  "documentation": {
+    "content": "La frescura de datos del job `taxi-etl` supera los 2 minutos: el tablero muestra datos viejos (requerimientos R2 y R3).\n\n1. Mirar los registros de los workers: un error que se repite frena la escritura.\n2. Revisar los permisos de `sa-dataflow` sobre BigQuery.\n3. Mirar la CPU: si esta al 100 %, faltan workers.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Frescura de datos mayor a 2 minutos",
+      "conditionThreshold": {
+        "filter": "metric.type=\"dataflow.googleapis.com/job/data_watermark_age\" resource.type=\"dataflow_job\" resource.label.\"job_name\"=\"taxi-etl\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "60s",
+            "perSeriesAligner": "ALIGN_MEAN",
+            "crossSeriesReducer": "REDUCE_MAX"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 120,
+        "duration": "60s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
+  "severity": "ERROR"
+}

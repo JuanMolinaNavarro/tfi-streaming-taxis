@@ -1,0 +1,26 @@
+{
+  "displayName": "TFI · Job de Dataflow detenido o fallido",
+  "documentation": {
+    "content": "El job `taxi-etl` fue cancelado o registro un error grave.\n\n1. Abrir el job en Dataflow > Jobs y leer el ultimo mensaje.\n2. Volver a encender: `gcloud workflows run encender --location=us-central1`.\n3. El job nuevo retoma lo que quedo pendiente en sub-taxi.\n\nEl apagado normal drena el job y no dispara esta alerta.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Cancelacion o error en los mensajes del job",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"dataflow_step\" AND resource.labels.job_name=\"taxi-etl\" AND log_id(\"dataflow.googleapis.com/job-message\") AND (textPayload:\"Cancel request is committed\" OR textPayload:\"Workflow failed\" OR severity>=ERROR)",
+        "labelExtractors": {
+          "job_id": "EXTRACT(resource.labels.job_id)"
+        }
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "severity": "CRITICAL"
+}

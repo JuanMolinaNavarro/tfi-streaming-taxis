@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import math
+import time
 import zlib
 from datetime import datetime, timezone
 from typing import Tuple
@@ -57,6 +58,9 @@ ADELANTO_CADA = 15  # segundos entre resultados parciales, para cumplir R1
 PAUSA_SESION = 7200
 
 DISPAROS = {PaneInfoTiming.EARLY: 'adelanto', PaneInfoTiming.LATE: 'tardio'}
+
+# Rechazos que se anotan en el registro por cada lote de trabajo
+REGISTROS_POR_LOTE = 5
 
 
 class Rechazo(Exception):
@@ -126,6 +130,14 @@ def ahora():
     return datetime.now(timezone.utc).isoformat()
 
 
+def registrar(nivel, evento, **datos):
+    """Registro estructurado: una linea JSON, para filtrar en Cloud Logging.
+
+    En Dataflow queda en jsonPayload.message, junto al job, el worker y el paso.
+    """
+    logging.log(nivel, json.dumps(dict(evento=evento, **datos)))
+
+
 def a_segundos(iso):
     return datetime.fromisoformat(iso).timestamp()
 
@@ -137,11 +149,19 @@ class Validar(beam.DoFn):
         self.validos = Metrics.counter('taxi', 'validos')
         self.invalidos = Metrics.counter('taxi', 'invalidos')
 
+    def start_bundle(self):
+        self.registrados = 0
+
     def process(self, crudo):
         try:
             evento = validar_mensaje(crudo)
         except Rechazo as r:
             self.invalidos.inc()
+            # Todos los rechazos van a la tabla de errores. Al registro va una
+            # muestra, para que una tanda de mensajes rotos no lo inunde
+            if self.registrados < REGISTROS_POR_LOTE:
+                self.registrados += 1
+                registrar(logging.WARNING, 'rechazo', motivo=r.motivo, detalle=r.detalle)
             yield beam.pvalue.TaggedOutput('errores', {
                 'ingreso_ts': ahora(),
                 'motivo': r.motivo,
@@ -269,13 +289,22 @@ class FilaMinuto(beam.DoFn):
             mensajes += r['mensajes']
             ultimo = max(ultimo, r['ultimo'])
 
+        inicio = ventana.start.to_utc_datetime(has_tz=True).isoformat()
         # Cada disparo trae el total de la ventana: los tardios son la diferencia
         if panel.timing == PaneInfoTiming.LATE:
-            self.tardios.inc(mensajes - (contados.read() or 0))
+            nuevos = mensajes - (contados.read() or 0)
+            self.tardios.inc(nuevos)
+            if nuevos > 0:
+                registrar(logging.WARNING, 'datos_tardios', ventana=inicio, mensajes=nuevos)
+        elif panel.timing == PaneInfoTiming.ON_TIME:
+            registrar(
+                logging.INFO, 'minuto_cerrado', ventana=inicio, mensajes=mensajes,
+                viajes_en_curso=len(viajes),
+                retraso_s=round(time.time() - float(ventana.end), 1))
         contados.write(mensajes)
 
         yield {
-            'ventana_inicio': ventana.start.to_utc_datetime(has_tz=True).isoformat(),
+            'ventana_inicio': inicio,
             'disparo': DISPAROS.get(panel.timing, 'a_tiempo'),
             'numero': panel.index,
             'viajes_en_curso': len(viajes),

@@ -1,0 +1,17 @@
+{
+  "displayName": "99 % de los minutos con datos a menos de 2 minutos de atraso",
+  "goal": 0.99,
+  "rollingPeriod": "86400s",
+  "serviceLevelIndicator": {
+    "windowsBased": {
+      "windowPeriod": "60s",
+      "metricMeanInRange": {
+        "timeSeries": "metric.type=\"dataflow.googleapis.com/job/data_watermark_age\" resource.type=\"dataflow_job\" resource.label.\"job_name\"=\"taxi-etl\"",
+        "range": {
+          "min": 0,
+          "max": 120
+        }
+      }
+    }
+  }
+}

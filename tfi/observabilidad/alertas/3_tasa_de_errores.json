@@ -1,0 +1,22 @@
+{
+  "displayName": "TFI · Tasa de errores del pipeline",
+  "documentation": {
+    "content": "Mas del 1 % de los mensajes de los ultimos 5 minutos fue rechazado por la validacion. Lo normal es menos del 0,3 %.\n\nVer el motivo en BigQuery:\n\n```sql\nSELECT motivo, COUNT(*) AS filas FROM taxi_bronce.errores\nWHERE ingreso_ts > TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 15 MINUTE)\nGROUP BY motivo ORDER BY filas DESC\n```\n\nLos mensajes rechazados quedan en esa tabla con el mensaje original: no se pierden.",
+    "mimeType": "text/markdown"
+  },
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Mas del 1 % de mensajes rechazados en 5 minutos",
+      "conditionPrometheusQueryLanguage": {
+        "query": "100 * sum by (job_id) (delta(dataflow_googleapis_com:job_user_counter{monitored_resource=\"dataflow_job\",job_name=\"taxi-etl\",metric_name=\"invalidos\"}[5m])) / sum by (job_id) (delta(dataflow_googleapis_com:job_user_counter{monitored_resource=\"dataflow_job\",job_name=\"taxi-etl\",metric_name=~\"validos|invalidos\"}[5m])) > 1",
+        "duration": "60s",
+        "evaluationInterval": "60s"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "autoClose": "1800s"
+  },
+  "severity": "WARNING"
+}
