@@ -15,8 +15,8 @@
               "timeSeriesFilter": {
                 "filter": "metric.type=\"dataflow.googleapis.com/job/data_watermark_age\" resource.type=\"dataflow_job\" resource.label.\"job_name\"=\"taxi-etl\"",
                 "aggregation": {
-                  "alignmentPeriod": "60s",
-                  "perSeriesAligner": "ALIGN_MEAN",
+                  "alignmentPeriod": "600s",
+                  "perSeriesAligner": "ALIGN_NEXT_OLDER",
                   "crossSeriesReducer": "REDUCE_MAX"
                 }
               }
@@ -46,8 +46,8 @@
               "timeSeriesFilter": {
                 "filter": "metric.type=\"dataflow.googleapis.com/job/system_lag\" resource.type=\"dataflow_job\" resource.label.\"job_name\"=\"taxi-etl\"",
                 "aggregation": {
-                  "alignmentPeriod": "60s",
-                  "perSeriesAligner": "ALIGN_MEAN",
+                  "alignmentPeriod": "600s",
+                  "perSeriesAligner": "ALIGN_NEXT_OLDER",
                   "crossSeriesReducer": "REDUCE_MAX"
                 }
               }
@@ -463,7 +463,7 @@
             },
             "thresholds": [
               {
-                "value": 1,
+                "value": 5,
                 "label": "Limite",
                 "targetAxis": "Y1"
               }

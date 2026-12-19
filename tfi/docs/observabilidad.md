@@ -49,13 +49,16 @@ Todas avisan por correo al canal «Correo TFI». Cada una trae en el correo qué
 |---|---|---|
 | Acumulación creciente en Pub/Sub | El mensaje más viejo de `sub-taxi` espera más de 120 s durante 2 min | 1 a 5 s |
 | Job de Dataflow detenido o fallido | Registro de cancelación o de error en los mensajes del job | ninguno |
-| Tasa de errores del pipeline | Más del 1 % de mensajes rechazados en 5 min | menos del 0,3 % |
+| Tasa de errores del pipeline | Más del 5 % de mensajes rechazados en 5 min | menos del 0,3 %, con ráfagas de hasta 1,5 % |
 | Datos atrasados en Dataflow | Frescura de datos mayor a 120 s durante 1 min | 29 a 41 s |
 | Control de calidad con fallas | El flujo `lotes` registra un control fuera de rango | ninguno |
 | Errores en los workers de Dataflow | Cualquier registro de error de un worker | ninguno |
 | Gasto por encima del presupuesto | Presupuesto de facturación al 50, 90 y 100 % | — |
 
 El apagado normal drena el job y no dispara la alerta de job detenido.
+Dataflow publica sus métricas con 5 o 6 minutos de demora, así que las alertas que
+dependen de ellas (tasa de errores y datos atrasados) avisan con esa demora. Las de
+Pub/Sub tardan 1 o 2 minutos y las que leen registros, menos de 2.
 La de presupuesto se configura en Facturación, no en Monitoring.
 
 ## Objetivos de nivel de servicio
