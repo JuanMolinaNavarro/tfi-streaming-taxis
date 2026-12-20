@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1480 860" width="1480" height="860" font-family="Segoe UI, Roboto, Arial, sans-serif">
+<defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#3c4043"/></marker><marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#b06000"/></marker></defs>
+<rect width="1480" height="860" fill="#ffffff"/>
+<text x="30" y="38" font-size="21" font-weight="700" fill="#202124">Pipeline ETL en streaming · taxis de Nueva York</text>
+<text x="30" y="60" font-size="13" fill="#5f6368">Google Cloud, región us-central1. Datasets de BigQuery en la multirregión US.</text>
+<rect x="20" y="80" width="270" height="470" rx="12" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="34" y="102" font-size="13" font-weight="700" fill="#1a73e8" letter-spacing="0.5">INGESTA · Pub/Sub</text>
+<rect x="310" y="80" width="300" height="470" rx="12" fill="#f1f3f4" stroke="#5f6368" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="324" y="102" font-size="13" font-weight="700" fill="#5f6368" letter-spacing="0.5">PROCESO</text>
+<rect x="630" y="80" width="560" height="470" rx="12" fill="#fef7e0" stroke="#b06000" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="644" y="102" font-size="13" font-weight="700" fill="#b06000" letter-spacing="0.5">ALMACENAMIENTO · BigQuery</text>
+<rect x="1210" y="80" width="250" height="470" rx="12" fill="#e6f4ea" stroke="#188038" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="1224" y="102" font-size="13" font-weight="700" fill="#188038" letter-spacing="0.5">CONSUMO</text>
+<rect x="40" y="120" width="230" height="70" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="155.0" y="143" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Tópico público</text>
+<text x="155.0" y="160" text-anchor="middle" font-size="12" fill="#5f6368">taxirides-realtime</text>
+<text x="155.0" y="177" text-anchor="middle" font-size="12" fill="#5f6368">500 a 3.000 mensajes/s</text>
+<rect x="40" y="235" width="230" height="50" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="155.0" y="256" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">sub-bronce</text>
+<text x="155.0" y="274" text-anchor="middle" font-size="12" fill="#5f6368">escribe directo al bucket</text>
+<rect x="40" y="330" width="230" height="50" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="155.0" y="352" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">sub-taxi</text>
+<text x="155.0" y="368" text-anchor="middle" font-size="12" fill="#5f6368">retención de 24 horas</text>
+<rect x="40" y="445" width="230" height="70" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="155.0" y="468" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Tópico taxi-pruebas</text>
+<text x="155.0" y="485" text-anchor="middle" font-size="12" fill="#5f6368">sub-pruebas</text>
+<text x="155.0" y="502" text-anchor="middle" font-size="12" fill="#5f6368">mensajes de prueba y de falla</text>
+<path d="M 155 190 L 155 235" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 40 155 L 30 155 L 30 355 L 40 355" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="330" y="225" width="260" height="70" rx="8" fill="#f6e3d0" stroke="#8d5524" stroke-width="1.5"/>
+<text x="460.0" y="248" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Cloud Storage · bronce/</text>
+<text x="460.0" y="265" text-anchor="middle" font-size="12" fill="#5f6368">mensaje crudo, archivos .jsonl</text>
+<text x="460.0" y="282" text-anchor="middle" font-size="12" fill="#5f6368">se borra a los 7 días</text>
+<rect x="330" y="320" width="260" height="150" rx="8" fill="#ffffff" stroke="#1a73e8" stroke-width="1.5"/>
+<text x="460.0" y="358" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Dataflow · job taxi-etl</text>
+<text x="460.0" y="374" text-anchor="middle" font-size="12" fill="#5f6368">Apache Beam, 2 workers fijos</text>
+<text x="460.0" y="392" text-anchor="middle" font-size="12" fill="#5f6368">validar y deduplicar</text>
+<text x="460.0" y="408" text-anchor="middle" font-size="12" fill="#5f6368">ventanas de 1 minuto</text>
+<text x="460.0" y="426" text-anchor="middle" font-size="12" fill="#5f6368">sesiones por viaje</text>
+<text x="460.0" y="442" text-anchor="middle" font-size="12" fill="#5f6368">datos tardíos: 1 minuto</text>
+<path d="M 270 260 L 330 260" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 270 355 L 330 355" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 270 460 L 330 445" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="650" y="120" width="250" height="50" rx="8" fill="#f6e3d0" stroke="#8d5524" stroke-width="1.5"/>
+<text x="775.0" y="142" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_bronce.errores</text>
+<text x="775.0" y="158" text-anchor="middle" font-size="12" fill="#5f6368">rechazados, con su motivo</text>
+<rect x="650" y="190" width="250" height="50" rx="8" fill="#e8eaed" stroke="#5f6368" stroke-width="1.5"/>
+<text x="775.0" y="212" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_plata.eventos_viaje</text>
+<text x="775.0" y="228" text-anchor="middle" font-size="12" fill="#5f6368">inicio y fin de cada viaje</text>
+<rect x="650" y="260" width="250" height="50" rx="8" fill="#fde293" stroke="#b06000" stroke-width="1.5"/>
+<text x="775.0" y="282" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_oro.metricas_minuto</text>
+<text x="775.0" y="298" text-anchor="middle" font-size="12" fill="#5f6368">indicadores por minuto</text>
+<rect x="650" y="330" width="250" height="50" rx="8" fill="#fde293" stroke="#b06000" stroke-width="1.5"/>
+<text x="775.0" y="352" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_oro.viajes</text>
+<text x="775.0" y="368" text-anchor="middle" font-size="12" fill="#5f6368">un resumen por viaje</text>
+<path d="M 590 395 L 620 395 L 620 145 L 650 145" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 590 395 L 620 395 L 620 215 L 650 215" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 590 395 L 620 395 L 620 285 L 650 285" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 590 395 L 620 395 L 620 355 L 650 355" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="650" y="440" width="250" height="70" rx="8" fill="#f6e3d0" stroke="#8d5524" stroke-width="1.5"/>
+<text x="775.0" y="463" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_bronce.crudo</text>
+<text x="775.0" y="480" text-anchor="middle" font-size="12" fill="#5f6368">tabla externa sobre el bucket</text>
+<text x="775.0" y="497" text-anchor="middle" font-size="12" fill="#5f6368">base del reproceso</text>
+<path d="M 460 225 L 460 100 L 615 100 L 615 490 L 650 490" fill="none" stroke="#b06000" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#p)"/>
+<rect x="930" y="190" width="240" height="50" rx="8" fill="#fde293" stroke="#b06000" stroke-width="1.5"/>
+<text x="1050.0" y="212" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_oro.metricas_hora</text>
+<text x="1050.0" y="228" text-anchor="middle" font-size="12" fill="#5f6368">lote, cada hora</text>
+<rect x="930" y="260" width="240" height="50" rx="8" fill="#fde293" stroke="#b06000" stroke-width="1.5"/>
+<text x="1050.0" y="282" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_oro.viajes_zona</text>
+<text x="1050.0" y="298" text-anchor="middle" font-size="12" fill="#5f6368">lote, cruza zonas públicas</text>
+<rect x="930" y="330" width="240" height="50" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1050.0" y="352" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_calidad.resultados</text>
+<text x="1050.0" y="368" text-anchor="middle" font-size="12" fill="#5f6368">8 controles de calidad</text>
+<rect x="930" y="440" width="240" height="70" rx="8" fill="#ffffff" stroke="#b06000" stroke-width="1.5"/>
+<text x="1050.0" y="463" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">taxi_oro.reprocesar</text>
+<text x="1050.0" y="480" text-anchor="middle" font-size="12" fill="#5f6368">rehace plata y oro</text>
+<text x="1050.0" y="497" text-anchor="middle" font-size="12" fill="#5f6368">desde bronce</text>
+<path d="M 900 215 L 915 215" fill="none" stroke="#3c4043" stroke-width="1.6"/>
+<path d="M 900 285 L 915 285" fill="none" stroke="#3c4043" stroke-width="1.6"/>
+<path d="M 900 355 L 915 355" fill="none" stroke="#3c4043" stroke-width="1.6"/>
+<path d="M 915 145 L 915 355" fill="none" stroke="#3c4043" stroke-width="1.6"/>
+<path d="M 915 145 L 930 145" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 915 215 L 930 215" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 915 285 L 930 285" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 915 355 L 930 355" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<path d="M 900 475 L 930 475" fill="none" stroke="#b06000" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#p)"/>
+<rect x="930" y="120" width="240" height="50" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1050.0" y="142" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Vistas del tablero</text>
+<text x="1050.0" y="158" text-anchor="middle" font-size="12" fill="#5f6368">v_tablero_ahora, minutos, zonas</text>
+<rect x="1230" y="120" width="210" height="70" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1335.0" y="143" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Looker Studio</text>
+<text x="1335.0" y="160" text-anchor="middle" font-size="12" fill="#5f6368">tablero de negocio</text>
+<text x="1335.0" y="177" text-anchor="middle" font-size="12" fill="#5f6368">frescura de 1 minuto</text>
+<path d="M 1170 145 L 1230 145" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="1230" y="240" width="210" height="70" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1335.0" y="263" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Cloud Monitoring</text>
+<text x="1335.0" y="280" text-anchor="middle" font-size="12" fill="#5f6368">tablero técnico</text>
+<text x="1335.0" y="297" text-anchor="middle" font-size="12" fill="#5f6368">6 alertas y 2 SLO</text>
+<rect x="1230" y="350" width="210" height="60" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1335.0" y="376" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Correo</text>
+<text x="1335.0" y="394" text-anchor="middle" font-size="12" fill="#5f6368">aviso de cada alerta</text>
+<path d="M 1335 310 L 1335 350" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="1230" y="450" width="210" height="70" rx="8" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+<text x="1335.0" y="473" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Costo por hora</text>
+<text x="1335.0" y="490" text-anchor="middle" font-size="12" fill="#5f6368">exportación de facturación</text>
+<text x="1335.0" y="507" text-anchor="middle" font-size="12" fill="#5f6368">taxi_calidad.v_costo_hora</text>
+<rect x="20" y="575" width="700" height="130" rx="12" fill="#fce8e6" stroke="#c5221f" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="34" y="597" font-size="13" font-weight="700" fill="#c5221f" letter-spacing="0.5">ORQUESTACIÓN · Cloud Scheduler y Workflows</text>
+<rect x="40" y="610" width="150" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="115.0" y="644" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Cloud Scheduler</text>
+<text x="115.0" y="661" text-anchor="middle" font-size="12" fill="#5f6368">hora de Argentina</text>
+<rect x="215" y="610" width="150" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="290.0" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">encender</text>
+<text x="290.0" y="652" text-anchor="middle" font-size="12" fill="#5f6368">crea suscripciones</text>
+<text x="290.0" y="670" text-anchor="middle" font-size="12" fill="#5f6368">lanza el job</text>
+<rect x="385" y="610" width="150" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="460.0" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">apagar</text>
+<text x="460.0" y="652" text-anchor="middle" font-size="12" fill="#5f6368">drena el job</text>
+<text x="460.0" y="670" text-anchor="middle" font-size="12" fill="#5f6368">corre los lotes</text>
+<rect x="555" y="610" width="150" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="630.0" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">lotes</text>
+<text x="630.0" y="652" text-anchor="middle" font-size="12" fill="#5f6368">horas, zonas, calidad</text>
+<text x="630.0" y="670" text-anchor="middle" font-size="12" fill="#5f6368">y reproceso</text>
+<path d="M 190 647 L 215 647" fill="none" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/>
+<rect x="740" y="575" width="720" height="130" rx="12" fill="#e6f4ea" stroke="#188038" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="754" y="597" font-size="13" font-weight="700" fill="#188038" letter-spacing="0.5">OBSERVABILIDAD · Cloud Logging y Cloud Monitoring</text>
+<rect x="760" y="610" width="215" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="867.5" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Registros estructurados</text>
+<text x="867.5" y="652" text-anchor="middle" font-size="12" fill="#5f6368">rechazo, minuto_cerrado,</text>
+<text x="867.5" y="670" text-anchor="middle" font-size="12" fill="#5f6368">datos_tardios</text>
+<rect x="995" y="610" width="215" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="1102.5" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Métricas</text>
+<text x="1102.5" y="652" text-anchor="middle" font-size="12" fill="#5f6368">Pub/Sub, Dataflow, BigQuery</text>
+<text x="1102.5" y="670" text-anchor="middle" font-size="12" fill="#5f6368">y contadores de Beam</text>
+<rect x="1230" y="610" width="210" height="75" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+<text x="1335.0" y="636" text-anchor="middle" font-size="14" font-weight="600" fill="#202124">Linaje</text>
+<text x="1335.0" y="652" text-anchor="middle" font-size="12" fill="#5f6368">Dataplex para BigQuery</text>
+<text x="1335.0" y="670" text-anchor="middle" font-size="12" fill="#5f6368">y tabla manual</text>
+<text x="30" y="745" font-size="13" font-weight="700" fill="#202124">Referencias</text>
+<rect x="30" y="760" width="22" height="16" rx="3" fill="#f6e3d0" stroke="#8d5524"/><text x="60" y="773" font-size="12.5" fill="#202124">Bronce: dato crudo</text>
+<rect x="240" y="760" width="22" height="16" rx="3" fill="#e8eaed" stroke="#5f6368"/><text x="270" y="773" font-size="12.5" fill="#202124">Plata: dato validado</text>
+<rect x="450" y="760" width="22" height="16" rx="3" fill="#fde293" stroke="#b06000"/><text x="480" y="773" font-size="12.5" fill="#202124">Oro: indicadores</text>
+<path d="M 670 768 L 730 768" stroke="#3c4043" stroke-width="1.6" marker-end="url(#f)"/><text x="740" y="773" font-size="12.5" fill="#202124">flujo en streaming o por lotes</text>
+<path d="M 960 768 L 1020 768" stroke="#b06000" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#p)"/><text x="1030" y="773" font-size="12.5" fill="#202124">reproceso desde bronce</text>
+<text x="30" y="815" font-size="12.5" fill="#5f6368">Bronce no pasa por Dataflow: Pub/Sub escribe el mensaje crudo en el bucket. Por eso una falla del pipeline se repara rehaciendo plata y oro desde bronce.</text>
+<text x="30" y="835" font-size="12.5" fill="#5f6368">Cuentas de servicio: sa-dataflow (pipeline) y sa-orquestador (Workflows y Cloud Scheduler).</text>
+</svg>

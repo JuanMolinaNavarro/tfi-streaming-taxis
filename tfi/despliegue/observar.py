@@ -3,6 +3,8 @@ el canal de correo, las alertas, los SLO y el tablero. Se puede ejecutar varias 
 
   python3 observar.py            crea o actualiza
   python3 observar.py --simular  no cambia nada: muestra lo que haria y valida el tablero
+  python3 observar.py --borrar   elimina todo lo anterior (lo usa destruir.sh)
+  python3 observar.py --borrar --simular   muestra lo que eliminaria
 """
 import glob
 import json
@@ -73,6 +75,54 @@ def guardar(que, nombre, existente, crear, actualizar):
 
 
 FALLAS = []
+
+
+def borrar(que, nombre, url, **consulta):
+    if SIMULAR:
+        print('   borraria   %s: %s' % (que, nombre))
+        return
+    try:
+        llamar('DELETE', url, **consulta)
+        print('   borrado    %s: %s' % (que, nombre))
+    except Rechazo as e:
+        if e.codigo == 404:
+            return
+        print('   FALLO al borrar %s "%s" (%s): %s' % (que, nombre, e.codigo, e))
+        FALLAS.append(nombre)
+
+
+def borrar_todo():
+    """Elimina solo lo que crea este script: lo reconoce por el nombre."""
+    nombres = {json.load(open(r, encoding='utf-8'))['displayName']
+               for r in glob.glob(os.path.join(CARPETA, 'alertas', '*.json'))}
+    for p in llamar('GET', V3 + BASE + '/alertPolicies').get('alertPolicies', []):
+        if p.get('displayName') in nombres:
+            borrar('alerta', p['displayName'], V3 + p['name'])
+    ruta = BASE + '/services/' + SERVICIO
+    try:
+        slos = llamar('GET', V3 + ruta + '/serviceLevelObjectives').get(
+            'serviceLevelObjectives', [])
+        for s in slos:
+            borrar('SLO', s.get('displayName', s['name']), V3 + s['name'])
+        borrar('servicio', SERVICIO, V3 + ruta)
+    except Rechazo as e:
+        if e.codigo != 404:
+            raise
+    nombre = leer('tablero.json')['displayName']
+    for t in llamar('GET', V1 + BASE + '/dashboards').get('dashboards', []):
+        if t.get('displayName') == nombre:
+            borrar('tablero', nombre, V1 + t['name'])
+    for c in llamar('GET', V3 + BASE + '/notificationChannels').get('notificationChannels', []):
+        if c.get('displayName') == CANAL:
+            borrar('canal', CANAL, V3 + c['name'], force='true')
+    if FALLAS:
+        sys.exit('Hubo fallas: ' + ', '.join(FALLAS))
+    print('Simulacion: no se borro nada.' if SIMULAR else 'Observabilidad eliminada.')
+
+
+if '--borrar' in sys.argv:
+    borrar_todo()
+    sys.exit(0)
 
 print('1. Canal de notificacion')
 canales = llamar('GET', V3 + BASE + '/notificationChannels').get('notificationChannels', [])
