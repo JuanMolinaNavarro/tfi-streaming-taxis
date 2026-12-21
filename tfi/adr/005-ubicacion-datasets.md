@@ -1,4 +1,4 @@
-# ADR 007 · Ubicación de los datasets de BigQuery
+# ADR 005 · Ubicación de los datasets de BigQuery
 
 - **Estado:** aceptada
 - **Fecha:** 15/12/2026
