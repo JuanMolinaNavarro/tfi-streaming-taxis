@@ -1,6 +1,6 @@
 # ADR 001 · Herramienta de orquestación
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 17/12/2026
 
 ## Contexto

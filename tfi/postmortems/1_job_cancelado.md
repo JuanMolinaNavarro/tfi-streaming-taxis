@@ -71,6 +71,6 @@ normal usa el drenado, que termina lo pendiente antes de parar.
 
 | Acción | Tipo | Estado |
 |---|---|---|
-| Rehacer el período de 20:45 a 20:49 desde bronce | Recuperar | Pendiente: el reproceso exige que pasen 3 horas |
+| Rehacer el período de 20:45 a 20:49 desde bronce | Recuperar | Hecho el 20/12: 144.796 mensajes leídos, 1 minuto de oro corregido y 335 filas de plata reescritas. Plata y oro coinciden con bronce |
 | Encender el job solo desde la alerta de job detenido | Recuperar | Propuesta. Bajaría la recuperación de 17 a unos 7 minutos |
 | Usar siempre el drenado para apagar; la cancelación queda para emergencias | Prevenir | Hecho: el flujo `apagar` drena y solo cancela si el drenado no termina |

@@ -1,6 +1,6 @@
 # ADR 003 · Ventanas, retraso permitido y disparadores
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 17/12/2026
 
 ## Contexto

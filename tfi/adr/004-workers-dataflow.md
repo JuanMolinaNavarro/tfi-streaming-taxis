@@ -1,6 +1,6 @@
 # ADR 004 · Tipo de máquina y escalado de los workers
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 17/12/2026
 
 ## Contexto

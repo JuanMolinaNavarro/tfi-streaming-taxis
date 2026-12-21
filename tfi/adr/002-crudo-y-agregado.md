@@ -1,6 +1,6 @@
 # ADR 002 · Qué se guarda crudo y qué se guarda agregado
 
-- **Estado:** propuesta
+- **Estado:** aceptada
 - **Fecha:** 17/12/2026
 
 ## Contexto

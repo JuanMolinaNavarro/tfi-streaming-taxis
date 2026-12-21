@@ -72,7 +72,7 @@ Dos cosas que mostró la prueba y no estaban previstas:
 
 | Acción | Tipo | Estado |
 |---|---|---|
-| Rehacer el período de 21:38 a 21:54 desde bronce | Recuperar | Pendiente: el reproceso exige que pasen 3 horas |
+| Rehacer el período de 21:38 a 21:54 desde bronce | Recuperar | Hecho el 20/12: 1.020.265 mensajes leídos, 7 minutos de oro corregidos y 3.413 filas de plata reescritas. Plata y oro coinciden con bronce |
 | Guardar las filas que BigQuery rechaza en lugar de descartarlas, o reintentar siempre los errores de permisos | Prevenir | Propuesta. Reintentar siempre frena todo el pipeline ante una sola fila mala: hay que probarlo antes |
 | Dar por terminada una falla de permisos con el último error del registro, no con el comando que lo devuelve | Recuperar | Hecho en este postmortem |
 | Alerta sobre cualquier error de un worker | Detectar | Hecho antes de la prueba |

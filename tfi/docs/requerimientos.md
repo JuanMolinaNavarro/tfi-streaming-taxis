@@ -79,3 +79,32 @@ Las consultas están en `tfi/sql/muestra/` y las capturas en `tfi/evidencias/`.
 - **R6:** en la corrida de 24 horas hay 1.440 minutos, así que el 99 % permite hasta 14 minutos sin datos.
 - **R7:** con el volumen medido, bronce recibe unos 16 GB por día de operación continua. Siete días alcanzan para reprocesar sin acumular costo.
 - **R8:** es un valor inicial. Se revisa con el costo real de las primeras horas de operación.
+
+## 4. Cumplimiento medido
+
+Corrida continua de 24 horas, del 19/12/2026 a las 22:00 al 20/12/2026 a las 22:00
+(hora de Argentina), con el job `taxi-etl` encendido sin reinicios. En ese período
+el pipeline procesó 170 millones de mensajes.
+
+| N.º | Requerimiento | Medido | Cumple | Cómo se midió |
+|---|---|---|---|---|
+| R1 | Resultado parcial en menos de 30 s | p50 1,8 s · p95 5,3 s · máximo 6,3 s | Sí | `sql/control/07_latencia_oro.sql` |
+| R2 | Resultado definitivo en menos de 2 min | p95 37,9 s · máximo 118,6 s | Sí | `sql/control/10_slo_24h.sql` |
+| R3 | Frescura del tablero de hasta 2 min | 0,2 a 0,3 min con el pipeline encendido | Sí | Indicador «Minutos desde el último dato» del tablero |
+| R4 | Tolerancia a datos tardíos de 1 min | Las correcciones dentro del minuto llegan a oro; las posteriores se cuentan y se descartan | Sí | `despliegue/probar_tardios.sh` y `sql/control/08_tardios.sql` |
+| R5 | 2.500 mensajes por segundo | 3.059 por segundo sostenidos durante una hora, sin acumulación en Pub/Sub. Pico de 3.158 | Sí | `sql/control/12_costo_por_hora.sql` |
+| R6 | 99 % de los minutos con datos en oro | 1.440 de 1.440 minutos (100 %). Presupuesto de error consumido: 0 de 14 minutos | Sí | `sql/control/10_slo_24h.sql` |
+| R7 | Retención por capa | Regla de ciclo de vida en el bucket y vencimiento de particiones en las tablas | Sí | `despliegue/desplegar.sh` y `sql/01_tablas.sql` |
+| R8 | USD 1,50 por hora como máximo | Entre USD 0,75 y 1,04 por hora. Cerca de USD 0,10 por millón de mensajes | Sí | `sql/control/12_costo_por_hora.sql` |
+
+### Observaciones
+
+- **El margen de R2 es chico en el pico.** Con 3.000 mensajes por segundo un minuto
+  cerró a los 118,6 s, contra un límite de 120 s. Los dos workers trabajan con la CPU
+  cerca del 100 %. Con más tráfico haría falta un tercer worker, que sigue entrando
+  en el límite de costo.
+- **El volumen real superó al de la muestra.** La muestra del 15/12 dio un máximo de
+  1.152 mensajes por segundo; en la corrida se llegó a 3.158.
+- **Las pruebas de falla quedaron fuera de este período.** Se hicieron antes, el 19/12
+  entre las 20:46 y las 21:53, y consumieron 26 minutos fuera del objetivo. Están en
+  `postmortems/`.

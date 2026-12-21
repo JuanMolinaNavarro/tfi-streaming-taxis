@@ -180,6 +180,21 @@ la caracterización de la fuente, en [`tfi/docs/requerimientos.md`](tfi/docs/req
 Detalle en [`tfi/docs/observabilidad.md`](tfi/docs/observabilidad.md) y
 [`tfi/docs/linaje.md`](tfi/docs/linaje.md).
 
+## Resultados de la corrida de 24 horas
+
+Del 19/12/2026 a las 22:00 al 20/12/2026 a las 22:00, sin reinicios.
+
+| Dato | Valor |
+|---|---|
+| Mensajes procesados | 170 millones |
+| Tráfico | Entre 290 y 3.160 mensajes por segundo |
+| Minutos con el resultado a tiempo | 1.440 de 1.440 (objetivo: 99 %) |
+| Retraso del resultado definitivo | p95 37,9 s · máximo 118,6 s (límite: 120 s) |
+| Costo por hora | Entre USD 0,75 y 1,04 (límite: 1,50) |
+| Costo por millón de mensajes | Cerca de USD 0,10 |
+
+El detalle por requerimiento está en [`tfi/docs/requerimientos.md`](tfi/docs/requerimientos.md).
+
 ## Pruebas de falla
 
 Hechas el 19/12/2026 sobre el pipeline en marcha.
