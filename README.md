@@ -156,6 +156,9 @@ bash tfi/despliegue/destruir.sh --proyecto   # ademas elimina el proyecto
 
 Pide escribir el ID del proyecto antes de borrar. No se puede deshacer.
 
+Los recursos se eliminaron el 21/12/2026, después de la defensa. La salida del script, con
+las listas de control vacías, está en `tfi/evidencias/etapa6_20_recursos_eliminados.png`.
+
 ## Cómo funciona
 
 - **Bronce.** Una suscripción de Pub/Sub escribe cada mensaje crudo en Cloud Storage,
